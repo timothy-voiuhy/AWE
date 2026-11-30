@@ -30,6 +30,7 @@ import asyncio
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 
 _SRC = Path(__file__).resolve().parent.parent
@@ -42,13 +43,14 @@ from proxy._control import ControlServer
 from proxy._handler import ConnectionHandler
 from proxy._intercept import InterceptGate
 from proxy._rules import RulesEngine
+from proxy._monitor import RuntimeLog, validate_settings
 from proxy._traffic import TrafficStore
 from proxy._upstream import UpstreamClient
 from proxy._ws_store import WSStore
 
 log = logging.getLogger(__name__)
 
-_CONTROL_PORT_FILE = Path(RUNDIR) / "tmp" / "proxy_control.txt"
+_CONTROL_PORT_FILE = Path(os.environ.get("AWE_RUNTIME_DIR", str(Path(RUNDIR) / "tmp"))) / "proxy_control.txt"
 _STREAM_LIMIT      = 256 * 1024   # per-connection read buffer — generous for HTTP headers
 
 
@@ -75,7 +77,20 @@ class ProxyServer:
         self._intercept = InterceptGate()
         self._server: asyncio.Server | None     = None
         self._control: ControlServer | None     = None
+        self._settings = {"paused": False, "capture_enabled": True, "capture_patterns": ["."],
+                          "intercept_enabled": False, "intercept_patterns": [], "log_level": "INFO"}
+        self._started_at = time.time()
+        self._accepted = 0
+        self._rejected = 0
+        self._logs = RuntimeLog()
+        self._logger = logging.getLogger("proxy")
+        self._old_log_level = self._logger.level
+        if self._logger.getEffectiveLevel() <= logging.DEBUG:
+            self._settings["log_level"] = "DEBUG"
+        self._logger.setLevel(getattr(logging, self._settings["log_level"]))
+        self._logger.addHandler(self._logs)
         self._active   = 0
+        self._maintenance = False
         self._tasks:   set[asyncio.Task]        = set()   # all live connection tasks
 
     # ── public API ─────────────────────────────────────────────────────────────
@@ -89,6 +104,8 @@ class ProxyServer:
             stop_fn=self.stop,
             rules=self._rules,
             intercept=self._intercept,
+            maintenance_fn=self.maintenance,
+            status_fn=self.status, settings_fn=self.update_settings, logs_fn=self._logs.snapshot,
         )
         await self._control.start()
 
@@ -101,6 +118,7 @@ class ProxyServer:
             limit=_STREAM_LIMIT,
         )
 
+        self._port = self._server.sockets[0].getsockname()[1]
         log.info("Proxy listening on %s:%d", self._host, self._port)
         log.info("Control socket on port %d", self._control.port)
 
@@ -109,6 +127,18 @@ class ProxyServer:
 
         # Reached after stop() cancels serve_forever()
         await self._cleanup()
+
+    async def maintenance(self, enabled: bool) -> None:
+        self._maintenance = enabled
+        if enabled:
+            # Disconnect live HTTP/WebSocket streams before draining their
+            # queued writes. New connections are rejected until restore ends.
+            tasks = list(self._tasks)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await asyncio.to_thread(self._traffic.flush)
+            await asyncio.to_thread(self._ws_store.flush)
 
     async def stop(self) -> None:
         log.info("Proxy shutting down")
@@ -126,6 +156,8 @@ class ProxyServer:
         if self._control:
             await self._control.shutdown()
         await self._upstream.aclose()
+        self._logger.removeHandler(self._logs)
+        self._logger.setLevel(self._old_log_level)
         self._traffic.shutdown()
         self._ws_store.shutdown()
         try:
@@ -140,10 +172,30 @@ class ProxyServer:
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
     ) -> None:
+        if self._maintenance or self._settings["paused"]:
+            self._rejected += 1
+            # Consume the request head before closing so clients receive the
+            # 503 response rather than a TCP reset from unread request bytes.
+            try:
+                await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=1)
+            except (asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, OSError):
+                pass
+            writer.write(b"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 16\r\n\r\nAWE proxy paused")
+            try:
+                await writer.drain()
+            except OSError:
+                pass
+            writer.close()
+            try:
+                await asyncio.wait_for(writer.wait_closed(), timeout=2)
+            except (OSError, asyncio.TimeoutError):
+                pass
+            return
         task = asyncio.current_task()
         if task is not None:
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
+        self._accepted += 1
         self._active += 1
         try:
             handler = ConnectionHandler(
@@ -159,12 +211,36 @@ class ProxyServer:
             self._active -= 1
             try:
                 writer.close()
-                await writer.wait_closed()
+                await asyncio.wait_for(writer.wait_closed(), timeout=2)
             except Exception:
                 pass
 
+    def status(self) -> dict:
+        return {"settings": dict(self._settings), "stats": self._stats(),
+                "listener": {"host": self._host, "port": self._port},
+                "started_at": self._started_at, "maintenance": self._maintenance}
+
+    async def update_settings(self, patch: dict) -> dict:
+        settings = validate_settings(self._settings, patch)
+        previous = self._settings
+        self._traffic.set_scope(settings["capture_patterns"])
+        self._traffic.set_enabled(settings["capture_enabled"])
+        self._ws_store.configure(settings["capture_enabled"], settings["capture_patterns"])
+        self._intercept.set_enabled(settings["intercept_enabled"], settings["intercept_patterns"])
+        self._logger.setLevel(getattr(logging, settings["log_level"]))
+        self._settings = settings
+        if settings["paused"] and not previous["paused"]:
+            tasks = list(self._tasks)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        log.warning("Proxy settings updated: %s", ", ".join(sorted(patch)))
+        return self.status()
+
     def _stats(self) -> dict:
-        return {"active_connections": self._active}
+        return {"active_connections": self._active, "accepted_connections": self._accepted,
+                "rejected_connections": self._rejected, "pending_intercepts": len(self._intercept.list_pending()),
+                **self._traffic.stats(), "websocket_queue_depth": self._ws_store._queue.qsize()}
 
 
 # ── __main__ entry point ───────────────────────────────────────────────────────

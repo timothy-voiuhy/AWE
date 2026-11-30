@@ -52,6 +52,13 @@ class InterceptGate:
         with self._lock:
             self._enabled  = enabled
             self._patterns = compiled
+        if not enabled:
+            for request_id, future in list(self._pending.items()):
+                request = self._pending_requests.get(request_id)
+                if request and not future.done():
+                    def forward(identifier=request_id, original=request):
+                        self.resolve(identifier, {"action": "forward", "headers": original["headers"], "body_b64": original["body_b64"]})
+                    future.get_loop().call_soon_threadsafe(forward)
 
     def is_enabled(self) -> bool:
         with self._lock:
@@ -98,13 +105,13 @@ class InterceptGate:
             "headers": [[k, v] for k, v in headers],
             "body_b64": base64.b64encode(body).decode(),
         }
-        log.debug("Intercept: pausing %s %s [%s]", method, url, req_id)
+        log.info("Intercept: pausing %s %s [%s]", method, url, req_id)
 
         try:
             decision = await asyncio.wait_for(fut, timeout=_DEFAULT_TIMEOUT)
             return decision
         except asyncio.TimeoutError:
-            log.debug("Intercept: timeout on %s — auto-forwarding", req_id)
+            log.info("Intercept: timeout on %s — auto-forwarding", req_id)
             return _passthrough(headers, body)
         finally:
             self._pending.pop(req_id, None)

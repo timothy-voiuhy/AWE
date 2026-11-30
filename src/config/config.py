@@ -10,7 +10,7 @@ TELEGRAM_API_ID = ""
 TELEGRAM_HASH = ""
 TELEGRAM_PHONE_NUMBER = ""
 
-if sys.platform == "linux":
+if sys.platform != "win32":
     ROOT_CERT_FILE = HOME_DIR + "/AWE/proxycert/CA/rootCACert.pem"
     CERT_CACHE_DIR = HOME_DIR + "/AWE/proxycert/Certs/"
     CERT_KEYS_DIR = HOME_DIR + "/AWE/proxycert/Keys/"
@@ -31,7 +31,19 @@ if sys.platform == "win32":
     HOST_CERTS_DIR = HOME_DIR + "\\AWE\\proxycert\\HOST_CERTS"
     CUSTOM_TOOLS_DIR = HOME_DIR + "\\AWE\\CustomTools\\"
 
-if sys.platform == "linux":
+if sys.platform != "win32":
     PROXY_DUMP_DIR =  HOME_DIR + "/AWE/AtomProjects/Proxy/"
 elif sys.platform == "win32":
     PROXY_DUMP_DIR = HOME_DIR+"\\AWE\\AtomProjects\\Proxy"
+
+# Optional desktop runtime paths; web/server defaults above remain intact.
+if os.environ.get("AWE_RUNTIME_DIR"):
+    _runtime = os.environ["AWE_RUNTIME_DIR"]
+    ROOT_CERT_FILE = os.path.join(_runtime, "proxycert", "CA", "rootCACert.pem")
+    PRIVATE_KEY_FILE = os.path.join(_runtime, "proxycert", "CA", "privatekey.pem")
+    CERTIFICATE_FILE = os.path.join(_runtime, "proxycert", "CA", "awe_cert.crt")
+    CERT_CACHE_DIR = os.path.join(_runtime, "proxycert", "Certs")
+    CERT_KEYS_DIR = os.path.join(_runtime, "proxycert", "Keys")
+    HOST_CERTS_DIR = os.path.join(_runtime, "proxycert", "HOST_CERTS")
+    CUSTOM_TOOLS_DIR = os.path.join(_runtime, "custom-tools") + os.sep
+    PROXY_DUMP_DIR = os.path.join(_runtime, "proxy-dumps") + os.sep

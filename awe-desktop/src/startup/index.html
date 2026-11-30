@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Welcome to AWE</title>
+  <link rel="stylesheet" href="startup.css">
+  <script src="startup.js" defer></script>
+</head>
+<body>
+  <header class="brand"><img src="awe.png" alt=""><span>AWE</span><span class="edition">DESKTOP</span></header>
+  <main>
+    <div class="eyebrow">A SPACE FOR YOUR NEXT DISCOVERY</div>
+    <h1>Welcome to AWE<span>.</span></h1>
+    <p class="intro">Your tools, browser, and projects. All coming together.</p>
+    <div class="progress" role="progressbar" aria-label="Starting AWE" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Preparing your workspace">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="outer" cx="100" cy="100" r="94"/>
+        <circle class="track" cx="100" cy="100" r="82"/>
+        <circle class="fill" cx="100" cy="100" r="82" pathLength="100"/>
+      </svg>
+      <div class="progress-value"><span id="percentage">0<span class="percent">%</span></span><span class="progress-caption">GETTING READY</span></div>
+    </div>
+    <div class="status" role="status" aria-live="polite" aria-atomic="true">
+      <div id="step-count">STEP 1 OF 6</div>
+      <h2 id="status-label">Preparing your workspace</h2>
+      <p id="status-detail">Making room for your next investigation.</p>
+    </div>
+    <ol class="steps" aria-label="Startup stages">
+      <li data-stage="0" aria-current="step"><span class="step-mark">1</span>Workspace</li>
+      <li data-stage="1"><span class="step-mark">2</span>Tools</li>
+      <li data-stage="2"><span class="step-mark">3</span>Database</li>
+      <li data-stage="3"><span class="step-mark">4</span>Services</li>
+      <li data-stage="4"><span class="step-mark">5</span>Interface</li>
+      <li data-stage="5"><span class="step-mark">6</span>Ready</li>
+    </ol>
+  </main>
+  <footer><span class="live-dot"></span><span id="footer-label">Preparing your local workspace</span><span class="footer-end">BUILT FOR EXPLORATION</span></footer>
+</body>
+</html>

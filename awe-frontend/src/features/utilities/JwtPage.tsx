@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { api } from '../../api/client'
 import { JwtSigner } from './JwtSigner'
@@ -12,9 +13,11 @@ function pretty(value: unknown) { return JSON.stringify(value, null, 2) }
 async function hs256(header: string, payload: string, secret: string) { const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${header}.${payload}`)); return `${header}.${payload}.${b64url(new Uint8Array(signature))}` }
 
 export function JwtPage() {
+  const location = useLocation(), navigate = useNavigate()
+  const incoming = (location.state as { token?: string } | null)?.token
   const signerDialog = useRef<HTMLDialogElement>(null)
   const [signerRevision, setSignerRevision] = useState(0)
-  const [token, setToken] = useState(() => localStorage.getItem('awe-jwt-token') || '')
+  const [token, setToken] = useState(() => incoming || localStorage.getItem('awe-jwt-token') || '')
   const [header, setHeader] = useState('')
   const [payload, setPayload] = useState('')
   const [signature, setSignature] = useState('')
@@ -28,7 +31,12 @@ export function JwtPage() {
   const scan = useMutation({ mutationFn: () => api.scanJwt({ token: token.trim(), url: scanUrl.trim(), cookie, header: scanHeader, mode: scanMode }), onSuccess: data => setOutput(old => `${old}\n[jwt_tool]\n${data.output}`.trim()) })
 
   useEffect(() => { localStorage.setItem('awe-jwt-token', token); localStorage.setItem('awe-jwt-secret', secret); localStorage.setItem('awe-jwt-pubkey', pubkey); localStorage.setItem('awe-jwt-header', header); localStorage.setItem('awe-jwt-payload', payload) }, [token, secret, pubkey, header, payload])
-  useEffect(() => { if (token.trim()) { parseToken(); const savedHeader = localStorage.getItem('awe-jwt-header'); const savedPayload = localStorage.getItem('awe-jwt-payload'); if (savedHeader) setHeader(savedHeader); if (savedPayload) setPayload(savedPayload) } }, [])
+  useEffect(() => { if (!incoming && token.trim()) { parseToken(); const savedHeader = localStorage.getItem('awe-jwt-header'); const savedPayload = localStorage.getItem('awe-jwt-payload'); if (savedHeader) setHeader(savedHeader); if (savedPayload) setPayload(savedPayload) } }, [])
+  useEffect(() => {
+    if (typeof incoming !== 'string' || !incoming) return
+    setToken(incoming); setOutput(''); setResultToken(''); parseToken(incoming)
+    navigate(location.pathname + location.search + location.hash, { replace: true, state: null })
+  }, [incoming, location.key])
   function parseToken(value = token) {
     try {
       const parts = value.trim().split('.')

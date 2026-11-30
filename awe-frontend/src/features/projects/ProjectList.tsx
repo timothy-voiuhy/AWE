@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { Spinner } from '../../components/Spinner'
+import { BackupDialog, type BackupAction } from '../backups/BackupDialog'
 
 function activityLabel(value: string) {
   const elapsed = Math.max(0, Date.now() - new Date(value).getTime())
@@ -30,6 +31,7 @@ export function ProjectList() {
   const [name, setName] = useState('')
   const [target, setTarget] = useState('')
   const [notice, setNotice] = useState('')
+  const [backupAction, setBackupAction] = useState<BackupAction | null>(null)
   const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: api.getDashboard, refetchInterval: 15_000 })
   const createProject = useMutation({
     mutationFn: api.createProject,
@@ -68,7 +70,7 @@ export function ProjectList() {
     <main className="page projects-dashboard-page">
       <header className="projects-dashboard-header">
         <h1>AWE Dashboard</h1>
-        <div className="projects-dashboard-actions"><span className="live-dot active">Workspace online</span><OptionsMenu label="Dashboard options"><button type="button" onClick={openCreate}>New project</button><button type="button" onClick={() => void dashboard.refetch()}>Refresh dashboard</button><Link to="/vault">Open vault</Link><Link to="/database">Database health</Link></OptionsMenu></div>
+        <div className="projects-dashboard-actions"><span className="live-dot active">Workspace online</span><OptionsMenu label="Dashboard options"><button type="button" onClick={openCreate}>New project</button><button type="button" onClick={() => setBackupAction('project-import')}>Import project</button><button type="button" disabled={!projects.length} onClick={() => setBackupAction('project-export')}>Export project</button><button type="button" onClick={() => void dashboard.refetch()}>Refresh dashboard</button><Link to="/vault">Open vault</Link><Link to="/database">Database health</Link></OptionsMenu></div>
       </header>
 
       {notice && <p className="success dashboard-notice">{notice}</p>}
@@ -108,6 +110,7 @@ export function ProjectList() {
         </aside>
       </section>
 
+      {backupAction && <BackupDialog action={backupAction} projects={projects} onClose={() => setBackupAction(null)} onImported={project => setNotice(`Imported ${project.name}.`)} />}
       <dialog ref={createDialog} className="project-create-dialog" aria-labelledby="project-create-title" onClose={() => createProject.reset()}>
         <form onSubmit={submit}>
           <header><div><p className="eyebrow">New workspace</p><h2 id="project-create-title">Create an engagement</h2><span>Start with a name and optional initial target. Scope can be refined inside the workspace.</span></div><button type="button" aria-label="Close project creation" onClick={closeCreate}>×</button></header>

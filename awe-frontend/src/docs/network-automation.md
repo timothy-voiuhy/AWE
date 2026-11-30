@@ -11,6 +11,11 @@ AWE web has two layers of automation:
 - **Tools** describe something Docker can run.
 - **Transforms** describe how tool output becomes graph entities and relationships.
 
+Open **Docker** from the main navigation beside Projects, Vault, and Database to
+manage shared containers, images, and custom tool definitions. These controls work
+without an open project. In **Launch tool**, choose the project that will own its
+output and graph results; project tool-run history remains in its workspace.
+
 Use **Network → Transforms** to run graph actions, chain tools, and manage reusable Docker tools. Switch to **Tools** to inspect registered tools. The shared three-dot menu contains custom tool creation, PoC registration, composite transforms, and run history.
 
 ## The Objects

@@ -1,12 +1,16 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { FormEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { api, AuthSessionEntry, MethodologyStatus, ScopeConfig, ScopeEntryType, TrafficEntry } from '../../api/client'
 import { OptionsMenu } from '../../components/OptionsMenu'
+import { BackupDialog } from '../backups/BackupDialog'
 import { Spinner } from '../../components/Spinner'
 import { MarkdownContent } from '../docs/MarkdownContent'
 import { SubdomainImportPanel } from '../results/SubdomainImportPanel'
+import { trafficScopeFilter } from './trafficScope'
+
+const ProjectNotebook = lazy(() => import('../notes/ProjectNotebook').then(module => ({ default: module.ProjectNotebook })))
 
 type WorkbenchTab = 'target' | 'scope' | 'sessions' | 'flow' | 'notes'
 const emptyScope: ScopeConfig = { entries: [], include_subdomains: true }
@@ -58,21 +62,22 @@ export function ProjectWorkspace() {
   const { projectId = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [tab, setTab] = useState<WorkbenchTab>('target')
+  const [exportOpen, setExportOpen] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTab = searchParams.get('tab')
+  const tab: WorkbenchTab = ['target', 'scope', 'sessions', 'flow', 'notes'].includes(requestedTab || '') ? requestedTab as WorkbenchTab : 'target'
+  function setTab(value: WorkbenchTab) { setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('tab', value); return next }, { replace: true }) }
   const [target, setTarget] = useState('')
   const [scope, setScope] = useState<ScopeConfig>(emptyScope)
   const [entryValue, setEntryValue] = useState('')
   const [entryType, setEntryType] = useState<ScopeEntryType>('domain')
   const [entryDirection, setEntryDirection] = useState<'in' | 'out'>('in')
-  const [notes, setNotes] = useState('')
-  const [notesLoaded, setNotesLoaded] = useState(false)
   const [selectedSessionId, setSelectedSessionId] = useState('')
   const [sessionDraft, setSessionDraft] = useState<Omit<AuthSessionEntry, 'id'>>(emptySession)
   const importDialog = useRef<HTMLDialogElement>(null)
 
   const project = useQuery({ queryKey: ['projects', projectId], queryFn: () => api.getProject(projectId), enabled: Boolean(projectId) })
   const scopeQuery = useQuery({ queryKey: ['projects', projectId, 'scope'], queryFn: () => api.getScope(projectId), enabled: Boolean(projectId) })
-  const notesQuery = useQuery({ queryKey: ['projects', projectId, 'notes'], queryFn: () => api.getNotes(projectId), enabled: Boolean(projectId) })
   const authSessions = useQuery({ queryKey: ['projects', projectId, 'auth-sessions'], queryFn: () => api.listAuthSessions(projectId), enabled: Boolean(projectId) })
   const traffic = useQuery({ queryKey: ['projects', projectId, 'traffic'], queryFn: () => api.listTraffic(projectId), enabled: Boolean(projectId), staleTime: 10_000 })
   const results = useQuery({ queryKey: ['projects', projectId, 'results'], queryFn: () => api.listProjectResults(projectId), enabled: Boolean(projectId), staleTime: 10_000 })
@@ -83,7 +88,6 @@ export function ProjectWorkspace() {
 
   useEffect(() => { if (project.data) setTarget(project.data.target) }, [project.data])
   useEffect(() => { if (scopeQuery.data) setScope(scopeQuery.data) }, [scopeQuery.data])
-  useEffect(() => { if (notesQuery.data) { setNotes(notesQuery.data.content); setNotesLoaded(true) } }, [notesQuery.data])
   useEffect(() => {
     if (selectedVulnerabilityId || tab !== 'flow') return
     const first = methodology.data?.find((category) => category.vulnerabilities.length)?.vulnerabilities[0]
@@ -93,7 +97,6 @@ export function ProjectWorkspace() {
 
   const saveTarget = useMutation({ mutationFn: () => api.updateProject(projectId, { target: target.trim() }), onSuccess: (data) => queryClient.setQueryData(['projects', projectId], data) })
   const saveScope = useMutation({ mutationFn: (next: ScopeConfig) => api.updateScope(projectId, next), onSuccess: (data) => { setScope(data); queryClient.setQueryData(['projects', projectId, 'scope'], data) } })
-  const saveNotes = useMutation({ mutationFn: () => api.saveNotes(projectId, notes), onSuccess: (data) => queryClient.setQueryData(['projects', projectId, 'notes'], data) })
   const methodologyDetail = useQuery({ queryKey: ['projects', projectId, 'methodology', selectedVulnerabilityId], queryFn: () => api.getMethodologyDetail(projectId, selectedVulnerabilityId), enabled: Boolean(selectedVulnerabilityId) })
   const updateMethodology = useMutation({ mutationFn: (data: { status: MethodologyStatus; notes: string }) => api.updateMethodology(projectId, selectedVulnerabilityId, data), onSuccess: (updated) => { queryClient.setQueryData(['projects', projectId, 'methodology', selectedVulnerabilityId], updated); void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'methodology'] }) } })
   const saveSession = useMutation({
@@ -102,7 +105,11 @@ export function ProjectWorkspace() {
   })
   const deleteSession = useMutation({ mutationFn: (id: string) => api.deleteAuthSession(projectId, id), onSuccess: () => { setSelectedSessionId(''); setSessionDraft(emptySession()); void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'auth-sessions'] }) } })
 
-  const orderedTraffic = useMemo(() => [...(traffic.data ?? [])].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)), [traffic.data])
+  const orderedTraffic = useMemo(() => {
+    if (!scopeQuery.data || !project.data) return []
+    const inScope = trafficScopeFilter(project.data.target, scopeQuery.data)
+    return (traffic.data ?? []).filter(inScope).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
+  }, [traffic.data, scopeQuery.data, project.data])
   const hostCount = new Set(orderedTraffic.map((item) => item.host).filter(Boolean)).size
   const endpointCount = new Set(orderedTraffic.map((item) => `${item.host}${item.path}`)).size
   const selectedSession = authSessions.data?.find((item) => item.id === selectedSessionId)
@@ -137,10 +144,10 @@ export function ProjectWorkspace() {
         <article className="panel target-stat"><span>Pipeline runs</span><strong>{sessions.data?.length ?? 0}</strong><small>Recorded executions</small></article>
       </section>
       <section className="target-overview-grid">
-        <article className="panel target-focus-card"><header><div><p className="eyebrow">Primary target</p><h2>Keep the target window close</h2><p className="muted">The web target workspace brings scope, session profiles, testing flow, and notes into one place.</p></div><OptionsMenu label="Target options"><button type="button" onClick={() => importDialog.current?.showModal()}>Import subdomains</button></OptionsMenu></header><form onSubmit={(event) => { event.preventDefault(); saveTarget.mutate() }}><label>Target<input value={target} onChange={(event) => setTarget(event.target.value)} placeholder="https://example.com" /></label><button disabled={saveTarget.isPending}>{saveTarget.isPending ? 'Saving…' : 'Save target'}</button></form>{saveTarget.isError && <p className="error">{saveTarget.error.message}</p>}</article>
+        <article className="panel target-focus-card"><header><div><p className="eyebrow">Primary target</p><h2>Keep the target window close</h2><p className="muted">The web target workspace brings scope, session profiles, testing flow, and notes into one place.</p></div><OptionsMenu label="Target options"><button type="button" onClick={() => setExportOpen(true)}>Export project</button><button type="button" onClick={() => importDialog.current?.showModal()}>Import subdomains</button></OptionsMenu></header><form onSubmit={(event) => { event.preventDefault(); saveTarget.mutate() }}><label>Target<input value={target} onChange={(event) => setTarget(event.target.value)} placeholder="https://example.com" /></label><button disabled={saveTarget.isPending}>{saveTarget.isPending ? 'Saving…' : 'Save target'}</button></form>{saveTarget.isError && <p className="error">{saveTarget.error.message}</p>}</article>
         <aside className="panel target-quick-actions"><header><p className="eyebrow">Workbenches</p><h2>Open a tool</h2></header><div>{[['/browser', 'Browser', 'Browse the target through the proxy.'], ['/sitemap', 'Site Map', 'Explore captured hosts and paths.'], ['/history', 'HTTP History', 'Inspect full request and response pairs.'], ['/network', 'Network', 'Map hosts, technologies, and relationships.'], ['/results', 'Results', 'Review pipeline and proxy-derived findings.'], ['/repeater', 'Repeater', 'Replay a request with the request editor.']].map(([path, label, detail]) => <Link to={`/projects/${projectId}${path}`} key={label}><b>{label}</b><span>{detail}</span><i>›</i></Link>)}</div></aside>
       </section>
-      <section className="panel target-capture-panel"><header><div><p className="eyebrow">Live attack surface</p><h2>Recent captured requests</h2></div><div className="target-panel-actions"><button className="subtle-button" onClick={() => void traffic.refetch()}>↻ Refresh</button><Link className="button-link subtle" to={`/projects/${projectId}/sitemap`}>Open Site Map</Link></div></header>{traffic.isError ? <p className="error">Traffic could not be loaded.</p> : orderedTraffic.length === 0 ? <div className="empty compact">No captured endpoints match this target yet. Proxy traffic from another device will appear here when its host is in scope.</div> : <div className="target-capture-list">{orderedTraffic.slice(0, 10).map((entry) => <article key={entry.id}><span className="method-badge">{entry.method}</span><div><b>{entry.host}</b><code>{entry.path || '/'}</code><small>{formatDate(entry.timestamp)} · {entry.status_code || '—'}</small></div><button onClick={() => navigate(`/projects/${projectId}/repeater`, { state: { request: { method: entry.method, url: displayUrl(entry), headers: requestHeaders(entry), body: requestBody(entry) } } })}>Send to Repeater</button></article>)}</div>}</section>
+      <section className="panel target-capture-panel"><header><div><p className="eyebrow">Live attack surface</p><h2>Recent captured requests</h2></div><div className="target-panel-actions"><button className="subtle-button" onClick={() => void traffic.refetch()}>↻ Refresh</button><Link className="button-link subtle" to={`/projects/${projectId}/sitemap`}>Open Site Map</Link></div></header>{traffic.isError ? <p className="error">Traffic could not be loaded.</p> : orderedTraffic.length === 0 ? <div className="empty compact">No captured endpoints match this target yet. Proxy traffic from another device will appear here when its host is in scope.</div> : <div className="target-capture-list">{orderedTraffic.slice(0, 10).map((entry) => <article key={entry.id}><Link className="target-capture-link" to={`/projects/${projectId}/sitemap?request=${encodeURIComponent(entry.id)}&reveal=1`} state={{ revealRequest: true }} aria-label={`Open ${entry.method} ${entry.host}${entry.path || '/'} (${formatDate(entry.timestamp)}) in Site Map`}><span className="method-badge">{entry.method}</span><span className="target-capture-request"><b>{entry.host}</b><code>{entry.path || '/'}</code><small>{formatDate(entry.timestamp)} · {entry.status_code || '—'}</small></span></Link><button onClick={() => navigate(`/projects/${projectId}/repeater`, { state: { request: { method: entry.method, url: displayUrl(entry), headers: requestHeaders(entry), body: requestBody(entry) } } })}>Send to Repeater</button></article>)}</div>}</section>
       <dialog ref={importDialog} className="results-import-dialog" aria-labelledby="target-import-title" onClick={event => { if (event.target === event.currentTarget) importDialog.current?.close() }}>
         <SubdomainImportPanel projectId={projectId} compact headingId="target-import-title" onClose={() => importDialog.current?.close()} />
       </dialog>
@@ -152,6 +159,7 @@ export function ProjectWorkspace() {
 
     {tab === 'flow' && <section className="target-flow-tab methodology-tab"><div className="methodology-workbench"><aside className="panel methodology-checklist">{methodology.data?.map((category) => { const tested = category.vulnerabilities.filter((item) => item.status === 'tested_clean' || item.status === 'vulnerable').length; return <details key={category.id}><summary><span style={{ color: category.accent }}>{category.icon}</span><b>{category.name}</b><small>{tested}/{category.vulnerabilities.length} tested</small></summary><div>{category.vulnerabilities.map((item) => <button className={item.id === selectedVulnerabilityId ? 'selected' : ''} onClick={() => setSelectedVulnerabilityId(item.id)} key={item.id}><span>{methodologyStatusLabels[item.status]}</span><b>{item.name}</b></button>)}</div></details> })}{methodology.isPending && <div className="empty compact"><Spinner size="small" label="Loading checklist…" /></div>}{methodology.isError && <p className="error">The testing methodology could not be loaded.</p>}</aside><article className="panel methodology-detail">{!selectedVulnerabilityId ? <div className="methodology-placeholder"><strong>Select a check</strong><span>Choose a vulnerability from the checklist to review its guidance and record coverage.</span></div> : methodologyDetail.isPending ? <div className="empty"><Spinner size="small" label="Loading check…" /></div> : methodologyDetail.isError ? <p className="error">This methodology check could not be loaded.</p> : methodologyDetail.data && <><header><div><p className="eyebrow">{methodologyDetail.data.category_name}</p><h2>{methodologyDetail.data.name}</h2></div><select value={methodologyDetail.data.status} onChange={(event) => updateMethodology.mutate({ status: event.target.value as MethodologyStatus, notes: methodologyDetail.data?.notes ?? '' })}>{methodologyStatuses.map((status) => <option value={status} key={status}>{methodologyStatusLabels[status]}</option>)}</select></header><nav className="methodology-detail-tabs" aria-label="Testing check detail"><button className={methodologyPanelTab === 'guidance' ? 'selected' : ''} onClick={() => setMethodologyPanelTab('guidance')}>Guidance</button><button className={methodologyPanelTab === 'notes' ? 'selected' : ''} onClick={() => setMethodologyPanelTab('notes')}>Notes</button></nav>{methodologyPanelTab === 'guidance' ? <div className="methodology-description"><MarkdownContent source={methodologyDetail.data.description || 'No testing guidance is available for this check yet.'} /></div> : <label className="methodology-notes-panel">Check notes<textarea value={methodologyDetail.data.notes} onChange={(event) => queryClient.setQueryData(['projects', projectId, 'methodology', selectedVulnerabilityId], { ...methodologyDetail.data, notes: event.target.value })} placeholder="Record evidence, endpoints, payloads, and conclusions…" /></label>}{methodologyPanelTab === 'notes' && <footer><button disabled={updateMethodology.isPending} onClick={() => updateMethodology.mutate({ status: methodologyDetail.data!.status, notes: methodologyDetail.data!.notes })}>{updateMethodology.isPending ? 'Saving…' : 'Save check'}</button>{updateMethodology.isError && <p className="error">{updateMethodology.error.message}</p>}</footer>}</>}</article></div></section>}
 
-    {tab === 'notes' && <section className="panel target-notes-tab"><header><div><p className="eyebrow">Project notebook</p><h2>Target notes</h2><p className="muted">Saved to the project workspace as <code>notes.md</code>.</p></div><span className={saveNotes.isPending ? 'live-dot active' : 'status'}>{saveNotes.isPending ? 'Saving…' : notesLoaded ? 'Saved remotely' : 'Loading…'}</span></header><textarea className="target-notes-editor" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={`Notes for ${displayHost(project.data.target)}…`} /><footer><button onClick={() => saveNotes.mutate()} disabled={!notesLoaded || saveNotes.isPending}>{saveNotes.isPending ? 'Saving…' : 'Save notes'}</button>{saveNotes.isError && <p className="error">{saveNotes.error.message}</p>}</footer></section>}
-  </main>
+    {tab === 'notes' && <Suspense fallback={<div className="panel"><Spinner label="Opening notebook…" /></div>}><ProjectNotebook key={projectId} projectId={projectId} projectName={project.data.name} /></Suspense>}
+  {exportOpen && <BackupDialog action="project-export" initialProject={projectId} projects={project.data ? [project.data] : []} onClose={() => setExportOpen(false)} />}
+    </main>
 }

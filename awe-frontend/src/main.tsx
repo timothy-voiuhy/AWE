@@ -11,7 +11,7 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 10_000, retry: 1 } },
 })
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (!window.aweDesktop && 'serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     // A new URL bypasses edge caches of the previous worker during migration.
     navigator.serviceWorker.register('/sw.js?v=2', { updateViaCache: 'none' }).catch(() => {})

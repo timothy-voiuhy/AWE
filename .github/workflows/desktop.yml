@@ -1,0 +1,14 @@
+name: Desktop development checks
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --prefix awe-desktop --ignore-scripts
+      - run: npm run check --prefix awe-desktop
+      - run: npm test --prefix awe-desktop
+      - run: npm ci --prefix awe-frontend
+      - run: npm run build --prefix awe-frontend

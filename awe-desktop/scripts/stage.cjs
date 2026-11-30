@@ -1,0 +1,7 @@
+const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process')
+const destination = path.resolve(__dirname, '../runtime'), repo = path.resolve(__dirname, '../..')
+if (!fs.existsSync(path.join(destination, 'runtime-lock.json'))) throw Error('Run runtime:prepare explicitly before packaging. Development does not require it.')
+for (const name of ['awe-backend', 'src', 'dockerfiles', 'resources']) fs.cpSync(path.join(repo, name), path.join(destination, name), { recursive: true, filter: source => !['.venv', '__pycache__', '.git', 'node_modules', 'tests'].includes(path.basename(source)) })
+fs.mkdirSync(path.join(destination, 'pty-runner'), { recursive: true })
+for (const arch of ['amd64', 'arm64']) execFileSync('go', ['build', '-o', path.join(destination, 'pty-runner', `linux-${arch}`), path.join(repo, 'awe-backend/pty-runner/main.go')], { env: { ...process.env, GOOS: 'linux', GOARCH: arch, CGO_ENABLED: '0' }, stdio: 'inherit' })
+fs.copyFileSync(path.join(repo, 'LICENSE'), path.join(destination, 'AWE-LICENSE'))

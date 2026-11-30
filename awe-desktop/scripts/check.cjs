@@ -1,0 +1,5 @@
+const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process')
+for (const dir of ['src', 'scripts', 'tests']) for (const name of fs.readdirSync(path.join(__dirname, '..', dir))) if (name.endsWith('.cjs')) execFileSync(process.execPath, ['--check', path.join(__dirname, '..', dir, name)])
+const config = fs.readFileSync(path.join(__dirname, '../electron-builder.yml'), 'utf8')
+for (const text of ['arm64', 'x64', 'nsis', 'dmg', 'AppImage', 'deb', 'extraResources']) if (!config.includes(text)) throw Error('Missing packaging configuration: ' + text)
+console.log('Desktop syntax and packaging configuration checks passed; no packaging executed.')

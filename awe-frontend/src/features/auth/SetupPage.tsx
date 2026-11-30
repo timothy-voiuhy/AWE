@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
+import { PasswordField } from './PasswordField'
 
 export function SetupPage() {
   const queryClient = useQueryClient()
@@ -31,8 +32,8 @@ export function SetupPage() {
         <p className="muted">This account protects projects, proxy traffic, credentials, and tool execution. Its password hash stays on this AWE host.</p>
         <form onSubmit={submit}>
           <label>Username<input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required /></label>
-          <label>Password<input autoComplete="new-password" type="password" minLength={12} value={password} onChange={(event) => setPassword(event.target.value)} required /><small>Use at least 12 characters.</small></label>
-          <label>Confirm password<input autoComplete="new-password" type="password" minLength={12} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required /></label>
+          <PasswordField label="Password" autoComplete="new-password" minLength={12} value={password} onChange={(event) => setPassword(event.target.value)} required hint="Use at least 12 characters." />
+          <PasswordField label="Confirm password" autoComplete="new-password" minLength={12} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required />
           <button disabled={setup.isPending || mismatch || password.length < 12}>{setup.isPending ? 'Creating account…' : 'Create account'}</button>
         </form>
         {mismatch && <p className="error">Passwords do not match.</p>}

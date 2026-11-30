@@ -222,7 +222,7 @@ def generate_project_report(
         result_index = {item.id: item for item in _merged_project_results(repository, limit=10000)}
         evidence_index = {item.id: item for item in _evidence_store(project_dir).list(project_id)}
         states = repository.load_methodology_states()
-        project_notes = store.get_notes(project_id)
+        project_notes = store.get_notebook_text(project_id) if payload.include_project_notes else ''
     except ProjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Project not found") from exc
     except PyMongoError as exc:

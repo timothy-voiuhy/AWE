@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import threading
 from datetime import datetime, timezone
 
@@ -50,17 +51,26 @@ class WSStore:
     """
 
     def __init__(self) -> None:
+        self._enabled = True
+        self._patterns = [re.compile(".")]
+        self._hosts: dict[str, str] = {}
+        self._lock = threading.Lock()
         self._queue: queue.Queue = queue.Queue(maxsize=50_000)
         self._writer = threading.Thread(
             target=self._writer_loop, daemon=True, name="ws-store-writer",
         )
         self._writer.start()
 
+    def configure(self, enabled: bool, patterns: list[str]) -> None:
+        compiled = [re.compile(pattern) for pattern in patterns]
+        with self._lock:
+            self._enabled, self._patterns = enabled, compiled
+
     # ── write API ─────────────────────────────────────────────────────────────
     # These are called from the asyncio event-loop thread; they must NEVER block.
 
     def create_connection(
-        self, host: str, path: str, tool_source: str | None = None,
+        self, host: str, path: str, tool_source: str | None = None, project_id: str | None = None, url: str = "",
     ) -> str:
         """
         Reserve a new ws_connections document.  The ObjectId is generated
@@ -71,21 +81,35 @@ class WSStore:
         panels (e.g. "websocket") so they can be excluded from the review
         queue — see proxy._markers.
         """
+        with self._lock:
+            if not self._enabled or not any(pattern.search(host) for pattern in self._patterns):
+                return ""
         conn_id = str(ObjectId())
-        self._queue.put_nowait({
-            "_type":    "create",
-            "conn_id":  conn_id,
-            "host":     host,
-            "path":     path or "/",
-            "tool_source": tool_source,
-            "opened_at": _now(),
-        })
+        self._hosts[conn_id] = host
+        try:
+            self._queue.put_nowait({
+                "_type":    "create",
+                "conn_id":  conn_id,
+                "host":     host,
+                "path":     path or "/",
+                "url":      url,
+                "tool_source": tool_source,
+                "project_id": project_id,
+                "opened_at": _now(),
+            })
+        except queue.Full:
+            self._hosts.pop(conn_id, None)
+            log.warning("ws_store queue full — dropping connection")
+            return ""
         return conn_id
 
     def append_frame(self, conn_id: str, frame: WSFrame) -> None:
         """Enqueue a frame for async write. Non-blocking."""
         if not conn_id:
             return
+        with self._lock:
+            if not self._enabled or not any(pattern.search(self._hosts.get(conn_id, "")) for pattern in self._patterns):
+                return
         txt = payload_text(frame)
         try:
             self._queue.put_nowait({
@@ -103,6 +127,7 @@ class WSStore:
 
     def close_connection(self, conn_id: str) -> None:
         """Enqueue a connection-close update."""
+        self._hosts.pop(conn_id, None)
         if not conn_id:
             return
         try:
@@ -164,6 +189,12 @@ class WSStore:
         except Exception:
             log.exception("WSStore.clear_all failed")
 
+    def flush(self, timeout: float = 30) -> None:
+        barrier = threading.Event()
+        self._queue.put(barrier, timeout=timeout)
+        if not barrier.wait(timeout):
+            raise TimeoutError("Timed out flushing captured data before database restore")
+
     # ── writer thread ─────────────────────────────────────────────────────────
 
     def _writer_loop(self) -> None:
@@ -172,6 +203,9 @@ class WSStore:
             entry = self._queue.get()
             if entry is _SENTINEL:
                 break
+            if isinstance(entry, threading.Event):
+                entry.set()
+                continue
             if db is None:
                 try:
                     from database.mongo import get_proxy_traffic_db
@@ -188,7 +222,9 @@ class WSStore:
                         "_id":        ObjectId(entry["conn_id"]),
                         "host":       entry["host"],
                         "path":       entry["path"],
+                        "url":        entry.get("url", ""),
                         "tool_source": entry.get("tool_source"),
+                        "project_id": entry.get("project_id"),
                         "opened_at":  entry["opened_at"],
                         "closed_at":  None,
                         "frame_count": 0,

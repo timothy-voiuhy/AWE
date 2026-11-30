@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { BackupDialog, type BackupAction } from '../backups/BackupDialog'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
@@ -20,6 +21,7 @@ function collectionSize(collection: DatabaseCollectionStats) {
 
 export function DatabasePage() {
   const queryClient = useQueryClient()
+  const [backupAction, setBackupAction] = useState<BackupAction | null>(null)
   const overview = useQuery({ queryKey: ['database', 'overview'], queryFn: api.getDatabaseOverview, refetchInterval: 15_000 })
   const clearTraffic = useMutation({
     mutationFn: api.clearAllProxyTraffic,
@@ -53,9 +55,10 @@ export function DatabasePage() {
       <article className="panel database-metric"><span>Databases</span><strong>{overview.isPending ? '…' : overview.data?.databases.length ?? 0}</strong><small>Application databases</small></article>
       <article className="panel database-metric"><span>Documents</span><strong>{overview.isPending ? '…' : totals.documents.toLocaleString()}</strong><small>Estimated collection records</small></article>
       <article className="panel database-metric"><span>Storage</span><strong>{overview.isPending ? '…' : formatBytes(totals.storage)}</strong><small>Data plus indexes</small></article>
-      <article className="panel database-metric database-metric-alert"><span>Proxy traffic</span><strong>{overview.isPending ? '…' : traffic ? formatBytes(collectionSize(traffic)) : '0 B'}</strong><small>{traffic ? `${traffic.documents.toLocaleString()} captured transactions` : 'No captured transactions'}</small><OptionsMenu label="Database options"><button onClick={() => void overview.refetch()} disabled={overview.isFetching}>Refresh</button></OptionsMenu></article>
+      <article className="panel database-metric database-metric-alert"><span>Proxy traffic</span><strong>{overview.isPending ? '…' : traffic ? formatBytes(collectionSize(traffic)) : '0 B'}</strong><small>{traffic ? `${traffic.documents.toLocaleString()} captured transactions` : 'No captured transactions'}</small><OptionsMenu label="Database options"><button onClick={() => setBackupAction('database-export')}>Export database backup</button><button onClick={() => setBackupAction('database-import')}>Import database backup</button><button onClick={() => void overview.refetch()} disabled={overview.isFetching}>Refresh</button></OptionsMenu></article>
     </section>
 
+    {backupAction && <BackupDialog action={backupAction} databases={overview.data?.databases.map(db => db.name)} onClose={() => setBackupAction(null)} />}
     <section className="database-layout">
       <section className="panel database-cleanup">
         <header><div><p className="eyebrow">Storage cleanup</p><h2>Captured proxy traffic</h2></div><span className="database-danger-badge">Global</span></header>

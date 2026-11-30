@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     pty_runner_path: Path = Path("/usr/local/lib/awe/pty-runner")
     run_log_max_bytes: int = 100 * 1024 * 1024
     run_artifact_max_bytes: int = 1024 ** 3
+    backup_max_upload_bytes: int = 1024 ** 3
+    backup_max_unpacked_bytes: int = 4 * 1024 ** 3
     proxy_certificate_path: Path = Path("/data/proxy/AWE/proxycert/CA/rootCACert.pem")
 
     @model_validator(mode="after")

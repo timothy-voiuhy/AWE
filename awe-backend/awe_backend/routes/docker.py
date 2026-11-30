@@ -19,6 +19,7 @@ from ..schemas import EvidenceInput
 from fastapi import Depends
 from fastapi import HTTPException
 from pathlib import Path
+from typing import Literal
 import docker
 import json
 import secrets
@@ -238,8 +239,8 @@ def get_docker_operation(operation_id: str, manager: DockerOperationManager = De
 
 
 @router.get("/docker/operations", response_model=list[DockerOperation], tags=["docker"])
-def list_recent_docker_tool_runs(manager: DockerOperationManager = Depends(get_docker_operation_manager)) -> list[DockerOperation]:
-    return manager.recent_tool_runs()
+def list_recent_docker_tool_runs(kind: Literal["tools", "images"] = "tools", manager: DockerOperationManager = Depends(get_docker_operation_manager)) -> list[DockerOperation]:
+    return manager.recent_image_operations() if kind == "images" else manager.recent_tool_runs()
 
 
 @router.post("/docker/operations/{operation_id}/cancel", response_model=DockerOperation, tags=["docker"])

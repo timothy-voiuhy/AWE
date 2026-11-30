@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 
-VAULT_DIR = Path(os.path.expanduser("~")) / ".config" / "awe" / "vault"
+VAULT_DIR = Path(os.environ.get("AWE_VAULT_DIR", str(Path(os.path.expanduser("~")) / ".config" / "awe" / "vault")))
 FILES_DIR = VAULT_DIR / "files"
 VAULT_FILE = VAULT_DIR / "vault.json"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".ico", ".tiff"}

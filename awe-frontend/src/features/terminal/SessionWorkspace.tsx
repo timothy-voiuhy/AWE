@@ -43,7 +43,7 @@ function SessionTerminal({ projectId, session, onDetach }: { projectId: string; 
     window.addEventListener('resize', resize)
     return () => { window.clearTimeout(readyTimer); window.removeEventListener('resize', resize); ws.close(); terminal.dispose() }
   }, [projectId, session.id])
-  return <section><div className="runtime-toolbar"><b>{session.label}</b><span>{!ready ? 'Attaching…' : writable ? 'You have control' : 'Read-only viewer'}</span><button onClick={() => socket.current?.send(JSON.stringify({ type: 'take_control' }))}>Take control</button><button onClick={onDetach}>Detach</button></div>{error && <p className="error">{error}</p>}<div className="managed-terminal" ref={host} /></section>
+  return <section className="session-terminal"><div className="runtime-toolbar"><b>{session.label}</b><span>{!ready ? 'Attaching…' : writable ? 'You have control' : 'Read-only viewer'}</span><button onClick={() => socket.current?.send(JSON.stringify({ type: 'take_control' }))}>Take control</button><button onClick={onDetach}>Detach</button></div>{error && <p className="error">{error}</p>}<div className="managed-terminal" ref={host} /></section>
 }
 
 export function SessionWorkspace() {

@@ -43,6 +43,7 @@ class TrafficStore:
         self._scope: list[re.Pattern[str]] = [re.compile(".")]
         self._lock = threading.Lock()
         self._queue: queue.Queue = queue.Queue(maxsize=20_000)
+        self._counts = {"observed_requests": 0, "captured_requests": 0, "dropped_requests": 0, "storage_errors": 0}
         self._writer = threading.Thread(target=self._writer_loop, daemon=True,
                                         name="traffic-writer")
         self._writer.start()
@@ -57,6 +58,14 @@ class TrafficStore:
         compiled = [re.compile(p) for p in patterns]
         with self._lock:
             self._scope = compiled
+
+    def stats(self) -> dict:
+        with self._lock:
+            return {**self._counts, "capture_queue_depth": self._queue.qsize()}
+
+    def _count(self, key: str) -> None:
+        with self._lock:
+            self._counts[key] += 1
 
     @property
     def enabled(self) -> bool:
@@ -81,6 +90,8 @@ class TrafficStore:
         tool_source: str | None = None,
         project_id: str | None = None,
     ) -> None:
+        self._count("observed_requests")
+        log.info("%s %s → %s", method, url, response.status_code)
         with self._lock:
             if not self._enabled:
                 return
@@ -136,7 +147,14 @@ class TrafficStore:
         try:
             self._queue.put_nowait(entry)
         except queue.Full:
+            self._count("dropped_requests")
             log.warning("traffic queue full — dropping %s %s", method, url)
+
+    def flush(self, timeout: float = 30) -> None:
+        barrier = threading.Event()
+        self._queue.put(barrier, timeout=timeout)
+        if not barrier.wait(timeout):
+            raise TimeoutError("Timed out flushing captured data before database restore")
 
     # ── writer thread ─────────────────────────────────────────────────────────
 
@@ -146,16 +164,22 @@ class TrafficStore:
             entry = self._queue.get()
             if entry is _SENTINEL:
                 break
+            if isinstance(entry, threading.Event):
+                entry.set()
+                continue
             if col is None:
                 try:
                     from database.mongo import get_proxy_traffic_db
                     col = get_proxy_traffic_db().traffic
                 except Exception:
+                    self._count("storage_errors")
                     log.exception("Cannot connect to MongoDB for traffic capture")
                     continue
             try:
                 col.insert_one(entry)
+                self._count("captured_requests")
             except Exception:
+                self._count("storage_errors")
                 log.exception("MongoDB traffic insert failed")
 
 

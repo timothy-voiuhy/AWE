@@ -1,0 +1,4 @@
+.docker-log-attempt { display: grid; gap: 4px; min-width: 0; margin-bottom: 8px; font-size: 11px; }
+.docker-log-attempt select { width: 100%; min-width: 0; }
+.docker-card-log-actions { flex-wrap: wrap; }
+.docker-card-logs pre { box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; }

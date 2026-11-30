@@ -5,7 +5,14 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { api, BrowserSession } from '../../api/client'
 
+import { desktop } from '../../api/desktop'
+import { DesktopBrowserPage } from './DesktopBrowserPage'
+
 export function BrowserPage() {
+  return desktop() ? <DesktopBrowserPage /> : <RemoteBrowserPage />
+}
+
+function RemoteBrowserPage() {
   const { projectId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()

@@ -732,6 +732,8 @@ class IntruderResult(BaseModel):
     error: str = ""
     request_url: str = ""
     request_body: str = ""
+    request_method: str = ""
+    request_headers: dict[str, str] = Field(default_factory=dict)
     response_headers: dict[str, str] = Field(default_factory=dict)
     response_body: str = ""
 
@@ -751,6 +753,7 @@ class WebSocketConnection(BaseModel):
     id: str
     host: str
     path: str
+    url: str = ""
     opened_at: str
     closed_at: str | None = None
     frame_count: int = 0

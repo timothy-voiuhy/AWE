@@ -95,3 +95,9 @@ node_modules/
 awe-frontend/vite.config.js
 awe-frontend/vite.config.d.ts
 .awe-projects/
+
+.awe-desktop/
+awe-desktop/runtime/
+awe-desktop/release/
+
+.vite/

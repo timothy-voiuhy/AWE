@@ -45,7 +45,7 @@ services:
     environment:
       AWE_ENVIRONMENT: ${AWE_ENVIRONMENT:-production}
       AWE_WORKSPACE_DIR: /data/projects
-      AWE_DOCKER_WORKSPACE_DIR: /home/user/AWE/.awe-projects
+      AWE_DOCKER_WORKSPACE_DIR: ${AWE_DOCKER_WORKSPACE_DIR:-/home/user/AWE/.awe-projects}
       AWE_LEGACY_SRC_DIR: /app/src
       AWE_MONGO_URI: mongodb://mongo:27017
       AWE_AUTH_FILE: /data/auth/account.json

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "AWE extension fixture",
+  "version": "1.0.0",
+  "permissions": ["storage", "tabs", "scripting", "cookies", "contextMenus"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "AWE extension fixture", "default_popup": "popup.html" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["content.js"] }]
+}

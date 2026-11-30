@@ -1,0 +1,32 @@
+name: Desktop packaging (manual, verification deferred)
+on:
+  workflow_dispatch:
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, arch: x64}
+          - {os: ubuntu-24.04-arm, arch: arm64}
+          - {os: windows-2025, arch: x64}
+          - {os: windows-11-arm, arch: arm64}
+          - {os: macos-15-intel, arch: x64}
+          - {os: macos-15, arch: arm64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, architecture: '${{ matrix.arch }}'}
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.24'}
+      - run: npm ci --prefix awe-frontend
+      - run: npm ci --prefix awe-desktop
+      - run: npm run runtime:prepare --prefix awe-desktop
+      - run: npm run package --prefix awe-desktop -- --${{ matrix.arch }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AWE-${{ matrix.os }}-${{ matrix.arch }}
+          path: awe-desktop/release/*

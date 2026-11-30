@@ -11,7 +11,7 @@ async function login(page: Page) {
   return { projectId, headers: { 'X-AWE-CSRF': decodeURIComponent(csrf) } }
 }
 
-test('compact image filters count shared references and refresh checked update status', async ({ page }) => {
+test('compact image filters count tools and refresh checked update status', async ({ page }) => {
   const { projectId } = await login(page)
   let checked = false
   const tool = (key: string, image: string, present: boolean, status = 'unchecked') => ({ key, image, display_name: key, category: 'Fixtures', description: '', source: 'hub', image_present: present, update_status: status, update_message: 'Fixture update status', param_specs: [], output_channels: ['logs'] })
@@ -21,8 +21,8 @@ test('compact image filters count shared references and refresh checked update s
   await page.goto(`/projects/${projectId}/docker`)
   await page.getByRole('tab', { name: 'Images', exact: true }).click()
   const filters = page.getByRole('group', { name: 'Filter images' })
-  await expect(filters.getByRole('button', { name: 'All 3', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await filters.getByRole('button', { name: 'Installed 2', exact: true }).click()
+  await expect(filters.getByRole('button', { name: 'All 4', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await filters.getByRole('button', { name: 'Installed 3', exact: true }).click()
   await page.locator('.docker-tool-categories').getByRole('button', { name: /Fixtures/ }).click()
   await expect(page.locator('.docker-tool-grid article')).toHaveCount(3)
   await expect(page.getByRole('region', { name: 'Installed tool images' })).toContainText('docker.io/fixture/current:latest')

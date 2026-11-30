@@ -135,7 +135,7 @@ class ConnectionHandler:
 
         if method == "CONNECT":
             _, project_id = _pop_project_marker(headers, allow_proxy_username=False)
-            await self._handle_connect(target, project_id)
+            await self._handle_connect(target, project_id, secure=not any(k.lower() == "x-awe-tunnel-protocol" and v == "http" for k, v in headers))
         else:
             from proxy._http import _read_body
             body = await _read_body(self._reader, header_map(headers))
@@ -143,7 +143,7 @@ class ConnectionHandler:
 
     # ── CONNECT / TLS MITM ────────────────────────────────────────────────────
 
-    async def _handle_connect(self, target: str, project_id: str | None = None) -> None:
+    async def _handle_connect(self, target: str, project_id: str | None = None, secure: bool = True) -> None:
         host, _, port_str = target.rpartition(":")
         if not host or not port_str.isdigit():
             self._writer.write(_CONNECT_FAIL)
@@ -153,6 +153,9 @@ class ConnectionHandler:
 
         self._writer.write(_CONNECT_OK)
         await self._writer.drain()
+        if not secure:
+            await self._serve_tunnel(self._reader, self._writer, host, port, project_id, secure=False)
+            return
 
         ssl_ctx  = self._ca.ssl_context_for(host)
         loop     = asyncio.get_running_loop()
@@ -185,6 +188,7 @@ class ConnectionHandler:
         host: str,
         port: int,
         connection_project_id: str | None = None,
+        secure: bool = True,
     ) -> None:
         while True:
             try:
@@ -199,14 +203,14 @@ class ConnectionHandler:
             hmap = header_map(headers)
             if hmap.get("upgrade", "").lower() == "websocket":
                 await self._handle_websocket(
-                    reader, writer, host, port, target, headers, body,
+                    reader, writer, host, port, target, headers, body, connection_project_id, secure=secure,
                 )
                 break
 
-            url = _build_url("https", host, port, target)
+            url = _build_url("https" if secure else "http", host, port, target)
             headers, tool_source = pop_tool_marker(headers)
             headers, project_id = _pop_project_marker(headers, allow_proxy_username=not self._proxy_username)
-            project_id = project_id or connection_project_id
+            project_id = connection_project_id or project_id
 
             # Apply match-and-replace to the request
             if self._rules:
@@ -284,12 +288,26 @@ class ConnectionHandler:
         headers: list[tuple[str, str]],
         body: bytes,
     ) -> None:
+        connection_project_id = None
         while True:
             hmap = header_map(headers)
             host = hmap.get("host", "")
             url  = target if "://" in target else f"http://{host}{target}"
             headers, tool_source = pop_tool_marker(headers)
             headers, project_id = _pop_project_marker(headers, allow_proxy_username=not self._proxy_username)
+            # A browser session's local connector marks the opening request.
+            # Preserve that identity for keep-alive requests, just as CONNECT
+            # does for TLS, and do not let target-controlled headers replace it.
+            connection_project_id = connection_project_id or project_id
+            project_id = connection_project_id
+            if hmap.get("upgrade", "").lower() == "websocket":
+                from urllib.parse import urlsplit
+                parsed = urlsplit(url)
+                await self._handle_websocket(self._reader, self._writer,
+                    parsed.hostname or host, parsed.port or 80,
+                    parsed.path + ("?" + parsed.query if parsed.query else ""),
+                    headers, body, project_id, secure=False)
+                break
 
             # Apply match-and-replace to the request
             if self._rules:
@@ -374,16 +392,19 @@ class ConnectionHandler:
         path: str,
         headers: list[tuple[str, str]],
         body: bytes,
+        connection_project_id: str | None = None,
+        secure: bool = True,
     ) -> None:
-        log.debug("WebSocket intercept: %s:%d%s", host, port, path)
+        log.debug("WebSocket intercept: %s", _build_url("wss" if secure else "ws", host, port, path))
         headers, tool_source = pop_tool_marker(headers)
         headers, project_id = _pop_project_marker(headers, allow_proxy_username=not self._proxy_username)
+        project_id = connection_project_id or project_id
         up_ctx = ssl.create_default_context()
         up_ctx.check_hostname = False
         up_ctx.verify_mode    = ssl.CERT_NONE
         try:
             up_reader, up_writer = await asyncio.open_connection(
-                host, port, ssl=up_ctx,
+                host, port, ssl=up_ctx if secure else None,
             )
         except OSError as exc:
             log.warning("WebSocket upstream connect failed %s:%d: %s", host, port, exc)
@@ -406,7 +427,8 @@ class ConnectionHandler:
 
         conn_id = ""
         if self._ws_store is not None:
-            conn_id = self._ws_store.create_connection(host, path, tool_source=tool_source)
+            conn_id = self._ws_store.create_connection(host, path, tool_source=tool_source, project_id=project_id,
+                url=_build_url("wss" if secure else "ws", host, port, path or "/"))
 
         try:
             await _ws_frame_relay(
@@ -485,7 +507,9 @@ def _pop_project_marker(
 
 
 def _build_url(scheme: str, host: str, port: int, path: str) -> str:
-    default = {"http": 80, "https": 443}
+    default = {"http": 80, "https": 443, "ws": 80, "wss": 443}
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
     if port == default.get(scheme):
         return f"{scheme}://{host}{path}"
     return f"{scheme}://{host}:{port}{path}"

@@ -25,6 +25,7 @@ Commands
 from __future__ import annotations
 
 import asyncio
+import secrets
 import json
 import logging
 import os
@@ -47,12 +48,20 @@ class ControlServer:
         stop_fn,                         # async () -> None
         rules:       "RulesEngine | None"   = None,
         intercept:   "InterceptGate | None" = None,
+        maintenance_fn=None,
+        status_fn=None,
+        settings_fn=None,
+        logs_fn=None,
     ) -> None:
         self._traffic   = traffic
         self._get_stats = get_stats_fn
         self._stop      = stop_fn
         self._rules     = rules
         self._intercept = intercept
+        self._maintenance = maintenance_fn
+        self._status = status_fn
+        self._settings = settings_fn
+        self._logs = logs_fn
         self._server: asyncio.Server | None = None
 
     async def start(self) -> None:
@@ -81,6 +90,9 @@ class ControlServer:
         try:
             data = await asyncio.wait_for(reader.readuntil(b"\n"), timeout=5.0)
             cmd  = json.loads(data)
+            token = os.environ.get("AWE_DESKTOP_TOKEN", "")
+            if token and not secrets.compare_digest(str(cmd.pop("desktop_token", "")), token):
+                raise ValueError("Desktop authentication required")
             result = await self._dispatch(cmd)
             writer.write(json.dumps({"ok": True, "result": result}).encode())
             await writer.drain()
@@ -106,11 +118,34 @@ class ControlServer:
 
     async def _dispatch(self, cmd: dict) -> object:
         action = cmd.get("action")
+        if action == "get_status":
+            if self._status is None:
+                raise ValueError("Restart the proxy to enable the console")
+            return self._status()
+        if action == "update_settings":
+            if self._settings is None:
+                raise ValueError("Restart the proxy to enable controls")
+            return await self._settings(cmd.get("settings", {}))
+        if action == "get_logs":
+            if self._logs is None:
+                raise ValueError("Restart the proxy to enable logs")
+            return self._logs(int(cmd.get("after", 0)), str(cmd.get("session_id", "")), int(cmd.get("limit", 500)))
+        if action == "maintenance":
+            if self._maintenance is None:
+                raise ValueError("Proxy does not support restore maintenance; restart the proxy")
+            await self._maintenance(bool(cmd.get("enabled")))
+            return None
         if action == "set_scope":
-            self._traffic.set_scope(cmd.get("patterns", ["."]))
+            if self._settings:
+                await self._settings({"capture_patterns": cmd.get("patterns", ["."])})
+            else:
+                self._traffic.set_scope(cmd.get("patterns", ["."]))
             return None
         if action == "set_logging":
-            self._traffic.set_enabled(bool(cmd.get("enabled", False)))
+            if self._settings:
+                await self._settings({"capture_enabled": bool(cmd.get("enabled", False))})
+            else:
+                self._traffic.set_enabled(bool(cmd.get("enabled", False)))
             return None
         if action == "get_stats":
             return self._get_stats()
@@ -130,6 +165,9 @@ class ControlServer:
 
         # ── intercept ──────────────────────────────────────────────────────────
         if action == "set_intercept":
+            if self._settings:
+                await self._settings({"intercept_enabled": bool(cmd.get("enabled", False)), "intercept_patterns": cmd.get("patterns", [])})
+                return None
             if self._intercept is not None:
                 self._intercept.set_enabled(
                     bool(cmd.get("enabled", False)),
@@ -142,6 +180,14 @@ class ControlServer:
             return []
         if action == "resolve_intercept":
             if self._intercept is not None:
+                original = next((row for row in self._intercept.list_pending() if row["id"] == cmd["req_id"]), None)
+                if original is None:
+                    raise ValueError("Request is no longer waiting for interception")
+                if cmd.get("unchanged"):
+                    cmd = {**cmd, "headers": original["headers"], "body_b64": original["body_b64"]}
+                if cmd.get("decision", "forward") not in {"forward", "drop"}:
+                    raise ValueError("Invalid interception decision")
+                log.info("Intercept request %s: %s", cmd["req_id"], cmd.get("decision", "forward"))
                 self._intercept.resolve(
                     cmd["req_id"],
                     {
@@ -214,13 +260,21 @@ class ControlClient:
 
     # ── private ───────────────────────────────────────────────────────────────
 
+    def request(self, action: str, **payload) -> object:
+        reply = self._rpc({"action": action, **payload})
+        if not reply:
+            raise ConnectionError("AWE proxy is unavailable")
+        if not reply.get("ok"):
+            raise ValueError(reply.get("error", "Proxy command failed"))
+        return reply.get("result")
+
     def _send(self, cmd: dict) -> bool:
         return bool(self._rpc(cmd).get("ok"))
 
     def _rpc(self, cmd: dict) -> dict:
         try:
-            with socket.create_connection((self._host, self._port), timeout=5.0) as s:
-                s.sendall((json.dumps(cmd) + "\n").encode())
+            with socket.create_connection((self._host, self._port), timeout=70.0 if cmd.get("action") == "maintenance" else 5.0) as s:
+                s.sendall((json.dumps({**cmd, **({"desktop_token": os.environ["AWE_DESKTOP_TOKEN"]} if os.environ.get("AWE_DESKTOP_TOKEN") else {})}) + "\n").encode())
                 buf = b""
                 while True:
                     chunk = s.recv(4096)

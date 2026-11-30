@@ -52,17 +52,20 @@ class IntruderService:
                 if cancel_event and cancel_event.is_set(): return None
                 started = time.perf_counter()
                 payload = " | ".join(str(item) for item in used)
+                captured_headers = dict(request.headers)
                 try:
-                    response = await client.request(
+                    outgoing = client.build_request(
                         request.method,
                         url,
                         headers=request.headers,
                         content=body,
                         timeout=request.timeout_seconds,
                     )
-                    result=IntruderResult(sequence=sequence, payload=payload, status_code=response.status_code, length=len(response.content), elapsed_ms=int((time.perf_counter() - started) * 1000),request_url=url,request_body=body,response_headers=dict(response.headers),response_body=response.text[:1_000_000]);progress and progress(result);return result
+                    captured_headers = dict(outgoing.headers)
+                    response = await client.send(outgoing)
+                    result=IntruderResult(sequence=sequence, payload=payload, status_code=response.status_code, length=len(response.content), elapsed_ms=int((time.perf_counter() - started) * 1000),request_url=url,request_body=body,request_method=request.method,request_headers=captured_headers,response_headers=dict(response.headers),response_body=response.text[:1_000_000]);progress and progress(result);return result
                 except httpx.HTTPError as exc:
-                    result=IntruderResult(sequence=sequence, payload=payload, status_code=0, length=0, elapsed_ms=int((time.perf_counter() - started) * 1000), error=str(exc)[:300],request_url=url,request_body=body);progress and progress(result);return result
+                    result=IntruderResult(sequence=sequence, payload=payload, status_code=0, length=0, elapsed_ms=int((time.perf_counter() - started) * 1000), error=str(exc)[:300],request_url=url,request_body=body,request_method=request.method,request_headers=captured_headers);progress and progress(result);return result
             results = await asyncio.gather(*(execute(sequence, used, url, body) for sequence, (used, url, body) in enumerate(generated, 1)))
         return sorted([item for item in results if item is not None], key=lambda item: item.sequence)
 
@@ -79,6 +82,9 @@ class ProxyControlService:
         else:
             control_file = legacy_src_dir.resolve().parent / "tmp" / "proxy_control.txt"
             self._client = ControlClient(int(control_file.read_text().strip()))
+
+    def command(self, action: str, **payload):
+        return self._client.request(action, **payload)
 
     def set_intercept(self, enabled: bool, patterns: list[str]) -> None:
         if not self._client.set_intercept(enabled, patterns):

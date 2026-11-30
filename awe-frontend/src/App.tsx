@@ -8,16 +8,14 @@ import { LoginPage } from './features/auth/LoginPage'
 import { SetupPage } from './features/auth/SetupPage'
 import { ProjectList } from './features/projects/ProjectList'
 import { ProjectWorkspace } from './features/projects/ProjectWorkspace'
-import { ComparerPage } from './features/utilities/ComparerPage'
 import { GraphqlPage } from './features/utilities/GraphqlPage'
-import { DecoderPage } from './features/utilities/DecoderPage'
 import { JwtPage } from './features/utilities/JwtPage'
 import { HttpHistoryPage, SiteMapPage } from './features/proxy/TrafficPages'
 import { NetworkLogsPage } from './features/network/NetworkLogsPage'
 import { NetworkTransformsPage } from './features/network/NetworkTransformsPage'
 import { NetworkEvidencePage } from './features/network/NetworkEvidencePage'
 import { RepeaterPage } from './features/testing/RepeaterPage'
-import { DockerPage, SettingsPage } from './features/operations/OperationsPages'
+import { SettingsPage } from './features/operations/OperationsPages'
 import { InterceptPage, WebSocketsPage } from './features/testing/SecurityTestingPages'
 import { IntruderPage } from './features/testing/IntruderPage'
 import { GlobalVaultPage } from './features/operations/GlobalVaultPage'
@@ -34,6 +32,9 @@ import { RunWorkspace } from './features/operations/RunWorkspace'
 
 // Heavy, single-use routes are code-split so their deps (novnc, xterm,
 // cytoscape) stay out of the main bundle until the route is visited.
+const ProxyPage = lazy(() => import('./features/proxy/ProxyPage'))
+const ComparerPage = lazy(() => import('./features/utilities/ComparerPage').then(m => ({ default: m.ComparerPage })))
+const DecoderPage = lazy(() => import('./features/utilities/DecoderPage').then(m => ({ default: m.DecoderPage })))
 const BrowserPage = lazy(() => import('./features/browser/BrowserPage').then(m => ({ default: m.BrowserPage })))
 const TerminalPage = lazy(() => import('./features/terminal/TerminalPage').then(m => ({ default: m.TerminalPage })))
 const SessionWorkspace = lazy(() => import('./features/terminal/SessionWorkspace').then(m => ({ default: m.SessionWorkspace })))
@@ -69,11 +70,8 @@ const workspaceNav = [
   { path: '/intruder', label: 'Intruder', glyph: '⚡', icon: '/assets/icons/intruder.png' },
   { path: '/intercept', label: 'Intercept', glyph: '⏸', icon: '/assets/icons/intercept.png' },
   { path: '/websockets', label: 'WebSockets', glyph: '⇆', icon: '/assets/icons/websocket.png' },
-  { path: '/decoder', label: 'Decoder', glyph: '⊞', icon: '/assets/icons/encoding.png' },
-  { path: '/comparer', label: 'Comparer', glyph: '⇌', icon: '/assets/icons/comparer.png' },
   { path: '/jwt', label: 'JWT', glyph: '⚿', icon: '/assets/icons/jwt.png' },
   { path: '/graphql', label: 'GraphQL', glyph: '⬡', icon: '/assets/icons/graphql.png' },
-  { path: '/docker', label: 'Docker', glyph: '⬡', icon: '/assets/icons/docker.png' },
   { path: '/vault', label: 'Vault', glyph: '⛁', icon: '/assets/icons/notes.png' },
   { path: '/settings', label: 'Settings', glyph: '⚙', icon: '/assets/icons/settings-512.png' },
 ] satisfies WorkspaceNavItem[]
@@ -81,6 +79,19 @@ const workspaceNav = [
 function LegacyGraphToolsRedirect() {
   const { projectId } = useParams()
   return <Navigate to={`/projects/${projectId}/network/transforms?view=tools`} replace />
+}
+
+function LegacyDockerRedirect() {
+  const { projectId = '' } = useParams()
+  const { search } = useLocation()
+  const query = new URLSearchParams(search)
+  query.set('project', projectId)
+  return <Navigate to={`/docker?${query}`} replace />
+}
+
+function LegacyComparerRedirect() {
+  const location = useLocation()
+  return <Navigate to={`/comparer${location.search}${location.hash}`} state={location.state} replace />
 }
 
 export function App() {
@@ -141,8 +152,12 @@ export function App() {
         <div className="brand"><span>AW</span><strong>AWE</strong><button className="sidebar-toggle" onClick={() => setSidebarCollapsed((value) => !value)}>{sidebarCollapsed ? '›' : '‹'}</button><button className="mobile-close" onClick={() => setSidebarOpen(false)}>×</button></div>
         <nav className="primary-nav">
           <NavLink onClick={() => setSidebarOpen(false)} title="Projects" className={({ isActive }) => isActive && !projectId ? 'active' : ''} to="/projects"><img src="/assets/icons/target.png" alt="" /><em>Projects</em></NavLink>
+          <NavLink onClick={() => setSidebarOpen(false)} title="Proxy" className={({ isActive }) => isActive ? 'active' : ''} to="/proxy"><span aria-hidden="true">⇄</span><em>Proxy</em></NavLink>
+          <NavLink onClick={() => setSidebarOpen(false)} title="Decoder" className={({ isActive }) => isActive ? 'active' : ''} to="/decoder"><img src="/assets/icons/encoding.png" alt="" /><em>Decoder</em></NavLink>
+          <NavLink onClick={() => setSidebarOpen(false)} title="Comparer" className={({ isActive }) => isActive ? 'active' : ''} to="/comparer"><img src="/assets/icons/comparer.png" alt="" /><em>Comparer</em></NavLink>
           <NavLink onClick={() => setSidebarOpen(false)} title="Vault" className={({ isActive }) => isActive ? 'active' : ''} to="/vault"><img src="/assets/icons/notes.png" alt="" /><em>Vault</em></NavLink>
-          <NavLink onClick={() => setSidebarOpen(false)} title="Database" className={({ isActive }) => isActive ? 'active' : ''} to="/database"><span>▦</span><em>Database</em></NavLink>
+          <NavLink onClick={() => setSidebarOpen(false)} title="Database" className={({ isActive }) => isActive ? 'active' : ''} to="/database"><span aria-hidden="true">▦</span><em>Database</em></NavLink>
+          <NavLink onClick={() => setSidebarOpen(false)} title="Docker" className={({ isActive }) => isActive ? 'active' : ''} to="/docker"><img src="/assets/icons/docker.png" alt="" /><em>Docker</em></NavLink>
           {projectId && <div className="workspace-nav"><small>Workspace</small>{workspaceNav.map((item) => <div className={item.children ? 'nav-group' : undefined} key={item.label}><NavLink onClick={() => setSidebarOpen(false)} title={item.label} end={!item.path} className={({ isActive }) => isActive ? 'active' : ''} to={`/projects/${projectId}${item.path}`}>{item.icon ? <img src={item.icon} alt="" /> : <span>{item.glyph}</span>}<em>{item.label}</em></NavLink>{item.children && <div className="nav-children">{item.children.map((child) => <NavLink onClick={() => setSidebarOpen(false)} title={child.label} className={({ isActive }) => isActive ? 'active' : ''} to={`/projects/${projectId}${child.path}`} key={child.label}>{child.icon ? <img src={child.icon} alt="" /> : <span>{child.glyph}</span>}<em>{child.label}</em></NavLink>)}</div>}</div>)}</div>}
         </nav>
         <button className="logout-button" title="Sign out" onClick={() => logout.mutate()}><span>⇥</span><em>Sign out</em></button>
@@ -164,7 +179,7 @@ export function App() {
         <Route path="/projects/:projectId/reports" element={<ReportPage />} />
         <Route path="/projects/:projectId/terminal/config" element={<TerminalConfigPage />} />
         <Route path="/projects/:projectId/decoder" element={<DecoderPage />} />
-        <Route path="/projects/:projectId/comparer" element={<ComparerPage />} />
+        <Route path="/projects/:projectId/comparer" element={<LegacyComparerRedirect />} />
         <Route path="/projects/:projectId/jwt" element={<JwtPage />} />
         <Route path="/projects/:projectId/graphql" element={<GraphqlPage />} />
         <Route path="/projects/:projectId/history" element={<HttpHistoryPage />} />
@@ -181,10 +196,15 @@ export function App() {
         <Route path="/projects/:projectId/intruder" element={<IntruderPage />} />
         <Route path="/projects/:projectId/intercept" element={<InterceptPage />} />
         <Route path="/projects/:projectId/websockets" element={<WebSocketsPage />} />
-        <Route path="/projects/:projectId/docker" element={<DockerManagerPage />} />
+        <Route path="/projects/:projectId/docker" element={<LegacyDockerRedirect />} />
         <Route path="/projects/:projectId/vault" element={<GlobalVaultPage />} />
+        <Route path="/proxy" element={<ProxyPage />} />
+        <Route path="/comparer" element={<ComparerPage />} />
+        <Route path="/decoder" element={<DecoderPage />} />
+        <Route path="/jwt" element={<JwtPage />} />
         <Route path="/vault" element={<GlobalVaultPage />} />
         <Route path="/database" element={<DatabasePage />} />
+        <Route path="/docker" element={<DockerManagerPage />} />
         <Route path="/projects/:projectId/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/projects" replace />} />
       </Routes>

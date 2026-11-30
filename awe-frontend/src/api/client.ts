@@ -1,3 +1,4 @@
+import { desktop, browserRequest } from './desktop'
 import type { ExecutionOptions } from './runtime'
 
 export interface Project {
@@ -192,9 +193,9 @@ export interface VaultItem { id:string;name:string;value:string;kind:'credential
 export interface VaultCategory { id:string;name:string;accent:string;created_at:string;order:number }
 export interface VaultItemRecord { id:string;category_id:string;type:'image'|'pdf'|'file'|'link'|'note';title:string;created_at:string;url?:string;text?:string;lang?:string;filename?:string }
 export interface JwtScanResult { output:string }
-export interface IntruderResult { sequence:number;payload:string;status_code:number;length:number;elapsed_ms:number;error:string;request_url:string;request_body:string;response_headers:Record<string,string>;response_body:string }
+export interface IntruderResult { sequence:number;payload:string;status_code:number;length:number;elapsed_ms:number;error:string;request_url:string;request_body:string;request_method?:string;request_headers?:Record<string,string>;response_headers:Record<string,string>;response_body:string }
 export interface IntruderJob { id:string;project_id:string;status:'queued'|'running'|'cancelling'|'cancelled'|'completed'|'failed';created_at:string;completed_at:string|null;total:number;completed:number;error:string;results:IntruderResult[] }
-export interface WebSocketConnection { id:string;host:string;path:string;opened_at:string;closed_at:string|null;frame_count:number }
+export interface WebSocketConnection { id:string;host:string;path:string;url?:string;opened_at:string;closed_at:string|null;frame_count:number }
 export interface WebSocketFrame { id:string;conn_id:string;direction:string;opcode_name:string;payload_text:string;payload_len:number;timestamp:string }
 export interface InterceptRequest { id:string;host:string;method:string;url:string;headers:string[][];body_b64:string }
 export interface BrowserSession { id:string;project_id:string;url:string;title:string;viewport_width:number;viewport_height:number;created_at:string;updated_at:string }
@@ -365,6 +366,7 @@ export const api = {
   dockerStatus:()=>request<{available:boolean;version:string;message:string}>('/docker/status'),
   dockerOperation:(id:string)=>request<DockerOperation>(`/docker/operations/${id}`),
   recentDockerToolRuns:()=>request<DockerOperation[]>('/docker/operations'),
+  recentDockerImageOperations:()=>request<DockerOperation[]>('/docker/operations?kind=images'),
   cancelDockerOperation:(id:string)=>request<DockerOperation>(`/docker/operations/${id}/cancel`,{method:'POST'}),
   runDockerTool:(projectId:string,key:string,params:Record<string,unknown>,output_subdir:string,options:{investigation_id?:string;ingest_to_graph?:boolean;approved?:boolean}={})=>request<DockerOperation>(`/projects/${projectId}/docker/tools/${encodeURIComponent(key)}/runs`,{method:'POST',body:JSON.stringify({params,output_subdir,...options})}),
   listVault:(id:string)=>request<VaultItem[]>(`/projects/${id}/vault`),
@@ -392,10 +394,10 @@ export const api = {
   setIntercept:(id:string,enabled:boolean,patterns:string[])=>request<void>(`/projects/${id}/intercept`,{method:'PUT',body:JSON.stringify({enabled,patterns})}),
   listPendingIntercepts:(id:string)=>request<InterceptRequest[]>(`/projects/${id}/intercept/pending`),
   resolveIntercept:(id:string,requestId:string,data:{decision:'forward'|'drop';headers:string[][];body_b64:string})=>request<void>(`/projects/${id}/intercept/${requestId}/resolve`,{method:'POST',body:JSON.stringify(data)}),
-  listBrowserSessions:(id:string)=>request<BrowserSession[]>(`/projects/${id}/browser/sessions`),
-  createBrowserSession:(id:string,data?:{width:number;height:number})=>request<BrowserSession>(`/projects/${id}/browser/sessions`,{method:'POST',body:JSON.stringify(data??{width:1280,height:800})}),
-  navigateBrowser:(id:string,session:string,url:string)=>request<BrowserSession>(`/projects/${id}/browser/sessions/${session}/navigate`,{method:'POST',body:JSON.stringify({url})}),
-  closeBrowserSession:(id:string,session:string)=>request<void>(`/projects/${id}/browser/sessions/${session}`,{method:'DELETE'}),
+  listBrowserSessions:(id:string)=>desktop() ? browserRequest<BrowserSession[]>('list',{project:id}) : request<BrowserSession[]>(`/projects/${id}/browser/sessions`),
+  createBrowserSession:(id:string,data?:{width:number;height:number})=>desktop() ? browserRequest<BrowserSession>('create',{project:id}) : request<BrowserSession>(`/projects/${id}/browser/sessions`,{method:'POST',body:JSON.stringify(data??{width:1280,height:800})}),
+  navigateBrowser:(id:string,session:string,url:string)=>desktop() ? browserRequest<BrowserSession>('navigate',{project:id,id:session,url}) : request<BrowserSession>(`/projects/${id}/browser/sessions/${session}/navigate`,{method:'POST',body:JSON.stringify({url})}),
+  closeBrowserSession:(id:string,session:string)=>desktop() ? browserRequest<void>('close',{project:id,id:session}) : request<void>(`/projects/${id}/browser/sessions/${session}`,{method:'DELETE'}),
   getAISettings:(id:string)=>request<AISettings>(`/projects/${id}/ai/settings`),
   saveAISettings:(id:string,data:AISettings)=>request<AISettings>(`/projects/${id}/ai/settings`,{method:'PUT',body:JSON.stringify(data)}),
   listAIConversations:(id:string)=>request<AIConversation[]>(`/projects/${id}/ai/conversations`),

@@ -196,3 +196,137 @@ def test_seed_input_file_is_not_treated_as_completed_tool_output(tmp_path):
 
     assert input_dir == tmp_path / "_seed_inputs"
     assert not DockerOperationManager._has_completed_output(tmp_path)
+
+
+def test_image_build_failure_logs_and_history_survive_restart(tmp_path):
+    storage = tmp_path / 'operations.json'
+    manager = DockerOperationManager(storage)
+    manager._items['build'] = DockerOperation(id='build', kind='image.build.prowler', status='queued')
+    service = Mock()
+
+    def build(key, operation, log):
+        log('Step 3/4 : RUN install-dependencies')
+        log('The package index could not be reached')
+        raise RuntimeError('Dependency installation exited with code 1')
+
+    service.one_tool_image_operation.side_effect = build
+    manager._run_one_image('build', 'prowler', 'build', service)
+    restored = DockerOperationManager(storage)
+    assert [(item.id, item.status) for item in restored.recent_image_operations()] == [('build', 'failed')]
+    assert restored.recent_image_operations()[0].logs == []
+    attempt = restored.get('build')
+    assert attempt.message == 'Dependency installation exited with code 1'
+    assert 'The package index could not be reached' in attempt.logs
+    assert attempt.logs[-1] == 'ERROR: Dependency installation exited with code 1'
+    assert restored.recent_tool_runs() == []
+
+
+def test_image_history_keeps_all_attempts_and_marks_interrupted_builds(tmp_path):
+    storage = tmp_path / 'operations.json'
+    manager = DockerOperationManager(storage)
+    manager._items = {
+        'old': DockerOperation(id='old', kind='image.build.prowler', status='failed', logs=['old failure']),
+        'running': DockerOperation(id='running', kind='image.build.prowler', status='running', message='Downloading', logs=['partial output']),
+        'batch': DockerOperation(id='batch', kind='images.setup', status='completed'),
+        'tool': DockerOperation(id='tool', kind='tool.prowler', status='completed'),
+    }
+    manager._persist_locked()
+    restored = DockerOperationManager(storage)
+    assert [item.id for item in restored.recent_image_operations()] == ['batch', 'running', 'old']
+    assert restored.get('running').status == 'failed'
+    assert restored.get('running').message == 'Operation interrupted by backend restart'
+    assert restored.get('running').logs == ['partial output', 'Operation interrupted by backend restart']
+    assert restored.get('old').logs == ['old failure']
+    # Loading again must not append duplicate restart errors.
+    assert DockerOperationManager(storage).get('running').logs == restored.get('running').logs
+    assert [item.id for item in restored.recent_image_operations(limit=1)] == ['batch']
+
+
+def test_batch_image_failure_is_not_reported_as_completed():
+    manager = DockerOperationManager()
+    manager._items['batch'] = DockerOperation(id='batch', kind='images.build', status='queued')
+    service = Mock()
+
+    def build(operation, progress, cancelled, log):
+        result = {'key':'prowler', 'image':'awe/prowler', 'ok':False, 'error':'Build step failed'}
+        progress('prowler', result)
+        return {'operation':operation, 'results':[result]}
+
+    service.tool_image_operation.side_effect = build
+    manager._run_images('batch', 'build', service)
+    item = manager.get('batch')
+    assert item.status == 'failed'
+    assert item.result['results'][0]['error'] == 'Build step failed'
+    assert any('FAILED prowler: Build step failed' in line for line in item.logs)
+
+
+def test_image_history_api_exposes_persisted_attempts_without_changing_tool_history(tmp_path):
+    from fastapi.testclient import TestClient
+    from awe_backend.config import Settings
+    from awe_backend.main import create_app
+    from awe_backend.routes.dependencies import get_docker_operation_manager
+    manager = DockerOperationManager()
+    manager._items = {
+        'build':DockerOperation(id='build', kind='image.build.prowler', status='failed', message='Build failed', logs=['Build error details']),
+        'run':DockerOperation(id='run', kind='tool.prowler', status='completed'),
+    }
+    app = create_app(Settings(workspace_dir=tmp_path, auth_enabled=False))
+    app.dependency_overrides[get_docker_operation_manager] = lambda: manager
+    client = TestClient(app)
+    assert [item['id'] for item in client.get('/api/v1/docker/operations').json()] == ['run']
+    history = client.get('/api/v1/docker/operations?kind=images')
+    assert history.status_code == 200
+    assert history.json()[0]['status'] == 'failed'
+    assert history.json()[0]['logs'] == []
+    assert client.get('/api/v1/docker/operations/build').json()['logs'] == ['Build error details']
+    assert client.get('/api/v1/docker/operations?kind=invalid').status_code == 422
+
+
+def test_image_start_acknowledges_before_worker_releases_operation_lock(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+    import awe_backend.docker_operations as module
+    manager = DockerOperationManager()
+    entered = threading.Event()
+    release = threading.Event()
+    responded = threading.Event()
+    results, errors, workers = [], [], []
+    original_thread = threading.Thread
+
+    class WorkerThread(original_thread):
+        def start(self):
+            workers.append(self)
+            super().start()
+            assert entered.wait(3)
+
+    def busy_worker(oid, *_):
+        with manager._lock:
+            manager._items[oid].status = 'running'
+            entered.set()
+            release.wait(5)
+            manager._items[oid].status = 'completed'
+
+    monkeypatch.setattr(module, 'threading', SimpleNamespace(Thread=WorkerThread))
+    monkeypatch.setattr(manager, '_run_one_image', busy_worker)
+
+    def request():
+        try:
+            results.append(manager.start_one_image('prowler', 'build', Mock()))
+        except BaseException as error:
+            errors.append(error)
+        finally:
+            responded.set()
+
+    caller = original_thread(target=request)
+    caller.start()
+    try:
+        assert entered.wait(3)
+        assert responded.wait(2), 'Build start waited for the worker instead of returning its acknowledgement'
+        assert errors == []
+        assert results[0].status == 'queued'
+    finally:
+        release.set()
+        caller.join(3)
+        for worker in workers:
+            worker.join(3)
+    assert manager.get(results[0].id).status == 'completed'

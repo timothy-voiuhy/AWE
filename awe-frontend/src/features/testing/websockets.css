@@ -1,0 +1,19 @@
+.websockets-page .ws-frames { min-width:0; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.websockets-page .ws-frame-header { position:sticky; top:0; z-index:2; gap:12px; margin:0 0 6px; padding:6px 0 9px; background:var(--workspace-panel,#101720); }
+.ws-frame-header > div { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.ws-frame-header > div > span { color:#8e9fb6; font-size:11px; }
+.ws-frame-header button, .ws-frame-actions button { padding:3px 7px; font-size:11px; background:#26384e; color:#b7c9e2; }
+.ws-frame { min-width:0; margin-bottom:5px; border:1px solid #28374a; border-left:3px solid #89b4fa; border-radius:4px; background:#131c28; }
+.ws-frame.outbound { border-left-color:#f9e2af; }
+.ws-frame > summary { display:grid; grid-template-columns:12px 80px minmax(0,1fr) auto; align-items:center; gap:7px; min-height:34px; padding:6px 8px; cursor:pointer; list-style:none; font-size:11px; }
+.ws-frame > summary::-webkit-details-marker { display:none; }
+.ws-frame > summary::before { content:'▸'; color:#8e9fb6; }
+.ws-frame[open] > summary::before { content:'▾'; }
+.ws-frame > summary:hover { background:#1e2d41; }
+.ws-frame > summary:focus-visible { outline:2px solid #89b4fa; outline-offset:-2px; }
+.ws-frame > summary small { color:#8e9fb6; white-space:nowrap; font-size:10px; }
+.ws-frame-preview { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#a4b1c6; font-family:var(--font-mono,monospace); }
+.ws-frame-actions { display:flex; justify-content:flex-end; padding:5px 7px; border-top:1px solid #28374a; }
+.ws-frame > .http-message { height:240px; border:0; border-top:1px solid #28374a; border-radius:0; }
+.ws-send > .ws-legacy-url { grid-column:1/-1; margin:0; font-size:11px; }
+@media (max-width:700px) { .ws-frame > summary { grid-template-columns:12px 1fr auto; } .ws-frame-preview { grid-column:2/-1; grid-row:2; } }

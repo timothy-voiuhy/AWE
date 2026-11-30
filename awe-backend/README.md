@@ -52,3 +52,53 @@ isolated development and automated tests.
 On first launch, open the frontend and create the local administrator account.
 The Argon2 password hash is stored in `~/.config/awe/auth.json`. For automated
 deployments, `AWE_ADMIN_PASSWORD_HASH` can still provide a pre-generated hash.
+
+## Project transfers and backups
+
+Use the three-dot options menus on the dashboard, project workspace, and Database
+page. See [BACKUPS.md](BACKUPS.md) for archive contents, restore behavior, limits,
+and API documentation.
+
+Project notebooks use project-local Markdown files with stable note IDs, links,
+revisions, and recoverable trash. See [the notebook guide](../awe-frontend/src/docs/project-notebook.md).
+
+## Proxy console
+
+Open **Proxy** in the main navigation (`/proxy`) to manage the shared proxy
+without opening a project. The console provides:
+
+- Listener status, the client address, CA certificate download, and live counters
+  for active connections, observed HTTP requests, stored captures, queued writes,
+  pending interceptions, dropped captures, and storage failures.
+- **Activity**: the latest 200 stored HTTP exchanges across projects and external
+  devices, project filtering, and request/response inspection using the shared
+  message viewer. Full messages load only when selected. JWT analysis and Decoder
+  handoffs work here as well as in project workspaces.
+- **Intercept queue**: enable or disable HTTP interception, inspect waiting
+  requests, forward their original headers/body, or drop them. Disabling
+  interception forwards waiting requests unchanged; the existing five-minute
+  auto-forward timeout still applies.
+- **Controls**: enable capture for HTTP and WebSocket traffic, configure host
+  regular expressions for capture and interception, and choose log verbosity.
+  Capture filters govern storage independently of project scope. A capture filter
+  list containing `.` matches all hosts; an empty capture list stores no traffic.
+  An empty interception filter list matches all hosts. Filters use Python regular
+  expressions. Invalid updates leave the current configuration unchanged.
+- **Logs**: searchable runtime events with level filtering, pause/follow controls,
+  and copy/download of the visible entries. INFO includes HTTP activity. The
+  service retains up to 2,000 entries; the view retains the latest 1,000 loaded
+  entries. URL credentials, queries, and fragments are redacted in console logs.
+  These are runtime logs, not a persistent archive.
+
+**Pause traffic** disconnects active HTTP/WebSocket streams and rejects new
+connections with HTTP 503 while leaving the control service available. **Resume
+traffic** accepts connections again. Restore maintenance remains independent of
+this user control. Runtime settings, counters, and logs reset when the proxy
+restarts. Stored traffic remains in MongoDB and is still browsable while the
+proxy is offline; the console automatically reconnects to status and logs.
+
+The new `/api/v1/proxy/status`, `/settings`, `/logs`, `/activity`, and `/pending`
+endpoints use the application's existing authentication and CSRF protections.
+Control RPC runs in FastAPI's threadpool so Desktop's proxy and API can share an
+asyncio loop. Existing deployments must restart the proxy to enable the new
+control commands; the console reports an unavailable/outdated service clearly.

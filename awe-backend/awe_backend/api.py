@@ -67,3 +67,12 @@ router.include_router(sessions.router)
 router.include_router(pocs.router)
 router.include_router(catalog_organization.router)
 router.include_router(coverage.router)
+
+from .routes import backups
+router.include_router(backups.router)
+
+from .routes import notebook
+router.include_router(notebook.router)
+
+from .routes import proxy
+router.include_router(proxy.router)

@@ -53,19 +53,23 @@ class DockerOperationManager:
             rows = raw.get("operations", raw) if isinstance(raw, dict) else raw
             if not isinstance(rows, list):
                 return
+            interrupted = False
             for item in rows:
                 operation = DockerOperation.model_validate(item)
                 if operation.result.get("project_dir"):
                     self._outputs[operation.id] = RunOutputs(Path(operation.result["project_dir"]), operation.id)
                 if operation.status in {"queued", "running", "cancelling"} and (not operation.result.get("session_id") or operation.kind.startswith("composite.")):
+                    interrupted = True
                     operation = operation.model_copy(update={
                         "status": "failed",
-                        "message": operation.message or "Operation interrupted by backend restart",
+                        "message": "Operation interrupted by backend restart",
                     })
                     operation.logs = [*operation.logs, "Operation interrupted by backend restart"][-self._max_logs:]
                     if operation.id in self._outputs:
                         self._outputs[operation.id].update(status="failed", message="Operation interrupted by backend restart; existing sessions can be attached independently")
                 self._items[operation.id] = operation
+            if interrupted:
+                self._persist_locked()
         except (OSError, ValueError):
             return
 
@@ -110,6 +114,12 @@ class DockerOperationManager:
         with self._lock:
             runs = [item for item in reversed(list(self._items.values())) if item.kind.startswith(("tool.", "composite."))]
             return [item.model_copy(deep=True, update={"logs": []}) for item in runs[:limit]]
+
+    def recent_image_operations(self, limit: int = 100) -> list[DockerOperation]:
+        with self._lock:
+            operations = [item for item in reversed(list(self._items.values()))
+                          if item.kind.startswith(("image.", "images."))]
+            return [item.model_copy(deep=True, update={"logs": []}) for item in operations[:limit]]
 
     def cancel(self, operation_id: str) -> DockerOperation:
         with self._lock:
@@ -256,13 +266,15 @@ class DockerOperationManager:
         with self._lock:
             self._items[oid] = item
             self._persist_locked()
+            acknowledgement = item.model_copy(deep=True)
         def worker():
             try:
                 target(oid)
             except Exception as exc:
                 self._fail(oid, exc)
         threading.Thread(target=worker, daemon=True, name=f"awe-docker-{oid}").start()
-        return self.get(oid)
+        # Do not reacquire the worker's lock to acknowledge a queued operation.
+        return acknowledgement
 
     def _log(self, oid: str, line: str, stream: str = "stdout", stage: str = "") -> None:
         with self._lock:
@@ -282,7 +294,15 @@ class DockerOperationManager:
                     self._persist_locked()
                 self._log(oid, f"{'OK' if result['ok'] else 'FAILED'} {key}: {result.get('error', result['image'])}")
             result = service.tool_image_operation(operation, progress, lambda: oid in self._cancelled, lambda line: self._log(oid, line))
-            self._finish(oid, result)
+            failures = [entry for entry in result.get("results", []) if not entry.get("ok")]
+            if failures and oid not in self._cancelled:
+                with self._lock:
+                    self._items[oid].result.update(result)
+                error = RuntimeError(f"{len(failures)} image operation(s) failed. See the build/pull logs for details.")
+                self._log(oid, str(error))
+                self._fail(oid, error)
+            else:
+                self._finish(oid, result)
         except Exception as exc: self._fail(oid, exc)
 
     def _run_one_image(self, oid: str, key: str, operation: str, service: DockerService) -> None:
