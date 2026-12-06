@@ -15,7 +15,6 @@ from fastapi import WebSocket
 from fastapi import WebSocketDisconnect
 import asyncio
 from .dependencies import get_browser_manager, get_project_store
-from .traffic_helpers import _host_in_project_scope
 from fastapi import APIRouter
 
 router = APIRouter()
@@ -42,8 +41,18 @@ def list_browser_sessions(project_id: str, store: ProjectStore = Depends(get_pro
 async def create_browser_session(project_id: str, payload: BrowserViewport = BrowserViewport(), store: ProjectStore = Depends(get_project_store), manager: BrowserSessionManager = Depends(get_browser_manager), app_settings: Settings = Depends(get_settings)) -> BrowserSession:
     _browser_project(project_id, store)
     settings = store.get_settings(project_id)
+    from egress import policy
+    with policy.scope('browser'):
+        if policy.proxy_url(store.project_dir(project_id)) and not app_settings.browser_proxy_enabled:
+            raise HTTPException(503, "The embedded browser must use AWE's proxy in Tor mode.")
     try:
         state = await manager.create(project_id, app_settings.browser_proxy_host, app_settings.browser_proxy_port, payload.width, payload.height, app_settings.proxy_username, app_settings.proxy_password, app_settings.browser_proxy_enabled, app_settings.proxy_certificate_path)
+        from .routing import get_traffic_routing
+        directory = store.project_dir(project_id)
+        with policy.lock:
+            value = policy.read(directory)
+            value.setdefault('scopes', {})[f'browser:{state.id}'] = {'mode':policy.selection(value,'browser')['mode'], 'state':'ready'}
+            get_traffic_routing(app_settings)._save(directory, **value)
         return _browser_model(state)
     except BrowserUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -51,9 +60,8 @@ async def create_browser_session(project_id: str, payload: BrowserViewport = Bro
 
 @router.post("/projects/{project_id}/browser/sessions/{session_id}/navigate", response_model=BrowserSession, tags=["browser"])
 async def navigate_browser(project_id: str, session_id: str, payload: BrowserNavigate, store: ProjectStore = Depends(get_project_store), manager: BrowserSessionManager = Depends(get_browser_manager)) -> BrowserSession:
-    project, scope, _ = _browser_project(project_id, store)
-    if not _host_in_project_scope(payload.url, project.target, scope):
-        raise HTTPException(status_code=403, detail="URL is outside the project scope")
+    # Browsing outside scope must not expand scope or grant other tools access.
+    _browser_project(project_id, store)
     try:
         state = manager.get(session_id).state
         if state.project_id != project_id:
@@ -66,12 +74,14 @@ async def navigate_browser(project_id: str, session_id: str, payload: BrowserNav
 
 
 @router.delete("/projects/{project_id}/browser/sessions/{session_id}", status_code=204, tags=["browser"])
-async def close_browser(project_id: str, session_id: str, store: ProjectStore = Depends(get_project_store), manager: BrowserSessionManager = Depends(get_browser_manager)) -> None:
+async def close_browser(project_id: str, session_id: str, store: ProjectStore = Depends(get_project_store), manager: BrowserSessionManager = Depends(get_browser_manager), settings: Settings = Depends(get_settings)) -> None:
     store.project_dir(project_id)
     try:
         if manager.get(session_id).state.project_id != project_id:
             raise KeyError(session_id)
         await manager.close(session_id)
+        from .routing import get_traffic_routing
+        await get_traffic_routing(settings).forget(store.project_dir(project_id),f'browser:{session_id}')
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Browser session not found") from exc
 

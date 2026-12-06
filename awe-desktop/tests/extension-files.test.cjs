@@ -29,14 +29,14 @@ test('ZIP installs retain their resources and reject directory traversal', t => 
   assert.equal(fs.existsSync(path.join(root,'x.txt')),false)
 })
 
-test('unpacked installs copy resources and do not follow symbolic links', t => {
+test('unpacked installs copy resources and do not follow symbolic links', async t => {
   const root = directory(t), source = path.join(root,'source')
   fs.mkdirSync(source);fs.writeFileSync(path.join(source,'manifest.json'),JSON.stringify(manifest));fs.writeFileSync(path.join(source,'file.js'),'original')
-  copyDirectory(source,path.join(root,'managed'))
+  await copyDirectory(source,path.join(root,'managed'))
   fs.writeFileSync(path.join(source,'file.js'),'edited')
   assert.equal(fs.readFileSync(path.join(root,'managed','file.js'),'utf8'),'original')
   fs.symlinkSync(path.join(root,'managed'),path.join(source,'link'),'dir')
-  assert.throws(() => copyDirectory(source,path.join(root,'unsafe')),/symbolic links/)
+  await assert.rejects(copyDirectory(source,path.join(root,'unsafe')),/symbolic links/)
   assert.throws(() => resourcePath(source,'../managed/file.js'),/inside/)
   assert.throws(() => resourcePath(source,'link/file.js'),/outside/)
 })

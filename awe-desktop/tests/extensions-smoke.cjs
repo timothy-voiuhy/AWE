@@ -40,8 +40,15 @@ async function main(){
   await page.getByLabel('Browser address').blur()
   await page.getByLabel('Browser address').focus()
   assert.equal(await page.getByLabel('Browser address').evaluate(input=>input.selectionEnd-input.selectionStart),target.replace('awe-extension.test','127.0.0.1').length)
+  const closedTab=await page.getByLabel('Browser tabs').inputValue()
   await page.getByRole('button',{name:'Close current tab',exact:true}).click()
   await expect(page.getByLabel('Browser tabs')).toHaveValue(original)
+  const stale=await page.evaluate(async id=>{
+   await window.aweDesktop.invoke('close',{project:'aaaaaaaaaaaaaaaa',id})
+   return window.aweDesktop.invoke('extensions',{project:'aaaaaaaaaaaaaaaa',id,command:'list'})
+  },closedTab)
+  assert.deepEqual(stale.extensions,[])
+  await expect(page.getByRole('button',{name:/Extension error:/})).toHaveCount(0)
   console.log('Compact toolbar, quick new tab, address focus/selection, and bare-address navigation passed.')
   let dialog=await manager(page)
   await dialog.getByRole('button',{name:'Load unpacked',exact:true}).click()
@@ -51,14 +58,41 @@ async function main(){
   await page.getByRole('button',{name:'Reload',exact:true}).click()
   await expect.poll(()=>read('document.documentElement.dataset.aweExtension')).toBe('injected')
   await expect.poll(()=>read('document.documentElement.dataset.aweExtensionBackground'),{timeout:15000}).toBe('ready')
+  console.log('Extension background ready; opening its popup.')
   const popupPromise=app.waitForEvent('window')
   await page.getByRole('button',{name:'Open AWE extension fixture',exact:true}).click()
   const popup=await popupPromise
   await expect.poll(()=>popup.evaluate(()=>innerWidth>=300&&innerHeight>=100)).toBe(true)
   await expect(popup.getByText(/awe-extension.test/)).toBeVisible()
+  console.log('Extension popup loaded; exercising its active-page action.')
   await popup.getByRole('button',{name:'Mark active page'}).click()
   await expect.poll(()=>read('document.documentElement.dataset.aweExtensionPopup')).toBe('worked')
-  await popup.close()
+  console.log('Extension popup interaction passed; checking dismissal.')
+  await app.evaluate(()=>{
+   global.extensionFixture.window.focus()
+  })
+  await expect.poll(()=>popup.isClosed()).toBe(true)
+  const nextPopup=app.waitForEvent('window',{timeout:10000})
+  await page.getByRole('button',{name:'Open AWE extension fixture',exact:true}).click()
+  const focusedPopup=await nextPopup
+  await expect(focusedPopup.getByText('Fixture extension',{exact:true})).toBeVisible()
+  await app.evaluate(()=>{
+   const f=global.extensionFixture,row=[...f.tabs.rows.values()].find(row=>row.url===f.target),contents=f.tabs.views.get(row.id).webContents
+   contents.sendInputEvent({type:'mouseDown',x:20,y:80,button:'left',clickCount:1})
+   contents.sendInputEvent({type:'mouseUp',x:20,y:80,button:'left',clickCount:1})
+  })
+  await expect.poll(()=>focusedPopup.isClosed()).toBe(true)
+  const escapePopupPromise=app.waitForEvent('window',{timeout:10000})
+  await page.getByRole('button',{name:'Open AWE extension fixture',exact:true}).click()
+  const escapePopup=await escapePopupPromise
+  await expect(escapePopup.getByText('Fixture extension',{exact:true})).toBeVisible()
+  await app.evaluate(()=>{
+   const f=global.extensionFixture,popup=[...f.tabs.extensions.states.values()].map(state=>state.bridge.api.browserAction.popup).find(popup=>popup&&!popup.isDestroyed())
+   popup.browserWindow.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'})
+   popup.browserWindow.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'})
+  })
+  await expect.poll(()=>escapePopup.isClosed()).toBe(true)
+  console.log('Extension popups dismiss on native page clicks, parent focus, and Escape.')
   dialog=await manager(page)
   await dialog.getByRole('checkbox',{name:'Enable AWE extension fixture'}).uncheck()
   await expect(dialog.getByRole('status')).toHaveCount(0)
@@ -116,11 +150,16 @@ async function main(){
   await page.getByRole('button',{name:'Reload',exact:true}).click()
   await expect.poll(()=>read('document.documentElement.dataset.aweExtensionBackground')).toBe('ready')
   console.log('Pin/unpin, extension options, sandboxing, named-session isolation, disabled-state persistence, removal, ZIP and signed CRX installation passed.')
-  if(process.env.AWE_TEST_WEB_STORE==='1'){
+  if(process.env.AWE_TEST_WEB_STORE==='1'||process.env.AWE_TEST_WAPPALYZER_PATH){
    dialog=await manager(page)
-   await dialog.getByLabel('Chrome Web Store URL or extension ID').fill('https://chromewebstore.google.com/detail/wappalyzer-technology-pro/gppongmhjkpfnbhagpmjfkannfbllamg')
-   await dialog.getByRole('button',{name:'Install',exact:true}).click()
-   await expect(dialog.getByRole('heading',{name:/Wappalyzer/i})).toBeVisible({timeout:120000})
+   if(process.env.AWE_TEST_WAPPALYZER_PATH){
+    await app.evaluate((_electron,directory)=>{global.extensionFixture.unpacked=directory},path.resolve(process.env.AWE_TEST_WAPPALYZER_PATH))
+    await dialog.getByRole('button',{name:'Load unpacked',exact:true}).click()
+   }else{
+    await dialog.getByLabel('Chrome Web Store URL or extension ID').fill('https://chromewebstore.google.com/detail/wappalyzer-technology-pro/gppongmhjkpfnbhagpmjfkannfbllamg')
+    await dialog.getByRole('button',{name:'Install',exact:true}).click()
+   }
+   await expect(dialog.getByRole('heading',{name:/Wappalyzer/i})).toBeVisible({timeout:180000})
    await dialog.getByRole('button',{name:'Close extensions'}).click()
    await expect.poll(()=>app.evaluate(()=>[...global.extensionFixture.tabs.rows.values()].some(row=>row.url.includes('wappalyzer.com'))),{timeout:15000}).toBe(true)
    const targetId=await app.evaluate(()=>{const f=global.extensionFixture;return [...f.tabs.rows.values()].find(row=>row.url===f.target).id})
@@ -138,7 +177,7 @@ async function main(){
    await expect(popup.getByRole('link',{name:/^WordPress(?:\s+\d|$)/i}).first()).toBeVisible({timeout:60000})
    await expect(popup.getByRole('link',{name:/^WordPress(?:\s+\d|$)/i}).first()).toBeInViewport()
    if(process.env.AWE_EXTENSION_SCREENSHOTS_DIR){fs.mkdirSync(process.env.AWE_EXTENSION_SCREENSHOTS_DIR,{recursive:true});await popup.screenshot({path:path.join(process.env.AWE_EXTENSION_SCREENSHOTS_DIR,'wappalyzer-popup.png')})}
-   console.log('Official Chrome Web Store Wappalyzer installed and detected WordPress on the fixture site in its popup.')
+   console.log('Wappalyzer installed and detected WordPress on the fixture site in its popup.')
    await popup.locator('.plus-download .button__link').click()
    await expect.poll(()=>app.evaluate(()=>global.extensionFixture.lastDownload?.status),{timeout:10000}).toBe('completed')
    const exported=await app.evaluate(()=>global.extensionFixture.lastDownload.file)

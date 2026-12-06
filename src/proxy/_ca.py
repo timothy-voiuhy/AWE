@@ -64,6 +64,18 @@ class CertificateAuthority:
                 self._ctx_cache[key] = self._build_context(hostname.strip())
             return self._ctx_cache[key]
 
+    def quic_configuration(self, hostname: str):
+        """Use the same trusted CA for the native HTTP/3 proxy endpoint."""
+        from aioquic.h3.connection import H3_ALPN
+        from aioquic.quic.configuration import QuicConfiguration
+        with self._lock:
+            cert, key = self._host_cert(hostname)
+        configuration = QuicConfiguration(is_client=False, alpn_protocols=H3_ALPN,
+            max_data=64 * 1024 * 1024, max_stream_data=32 * 1024 * 1024)
+        configuration.certificate = x509.load_pem_x509_certificate(cert)
+        configuration.private_key = serialization.load_pem_private_key(key, password=None)
+        return configuration
+
     # ── root CA ───────────────────────────────────────────────────────────────
 
     def _load_or_create_root(self) -> tuple[x509.Certificate, rsa.RSAPrivateKey]:
@@ -133,6 +145,7 @@ class CertificateAuthority:
 
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.set_alpn_protocols(["h2", "http/1.1"])
         ctx.check_hostname  = False
 
         fd, tmppath = tempfile.mkstemp(suffix=".pem")
@@ -156,7 +169,13 @@ class CertificateAuthority:
             # Split at the second PEM block boundary
             idx = data.find(b"-----BEGIN", 1)
             if idx != -1:
-                return data[:idx], data[idx:]
+                certificate = x509.load_pem_x509_certificate(data[:idx])
+                names = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+                # Older caches included *.localhost, which strict QUIC TLS
+                # verifiers reject even when the exact localhost SAN matches.
+                if not any(name.startswith("*.") and name.count(".") < 2
+                           for name in names.get_values_for_type(x509.DNSName)):
+                    return data[:idx], data[idx:]
 
         cert_pem, key_pem = self._generate_host_cert(hostname)
         try:
@@ -174,7 +193,8 @@ class CertificateAuthority:
         except ValueError:
             apex = hostname.lstrip("*").lstrip(".")
             san.append(x509.DNSName(apex))
-            san.append(x509.DNSName(f"*.{apex}"))
+            if "." in apex:
+                san.append(x509.DNSName(f"*.{apex}"))
 
         now  = _utcnow()
         cert = (

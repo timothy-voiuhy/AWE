@@ -2,6 +2,7 @@ FROM golang:1.26-alpine AS builder
 RUN apk add --no-cache ca-certificates git
 RUN git clone --depth 1 https://github.com/kubescape/kubescape.git /src/kubescape
 WORKDIR /src/kubescape
+ENV GOTOOLCHAIN=auto
 RUN go build -o /out/kubescape .
 
 FROM alpine:3.21

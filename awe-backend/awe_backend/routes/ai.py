@@ -3,7 +3,6 @@
 from ..ai_service import AIService
 from ..config import Settings
 from ..config import get_settings
-from ..jobs import PipelineJobManager
 from ..projects import ProjectNotFoundError
 from ..projects import ProjectStore
 from ..schemas import AIApproval
@@ -16,7 +15,7 @@ from fastapi import Depends
 from fastapi import HTTPException
 from fastapi import WebSocket
 from fastapi import WebSocketDisconnect
-from .dependencies import get_ai_service, get_job_manager, get_project_store
+from .dependencies import get_ai_service, get_project_store
 from fastapi import APIRouter
 
 router = APIRouter()
@@ -79,14 +78,11 @@ def list_ai_approvals(project_id: str, service: AIService = Depends(get_ai_servi
 
 
 @router.post("/projects/{project_id}/ai/approvals/{approval_id}", response_model=AIApproval, tags=["ai"])
-def resolve_ai_approval(project_id: str, approval_id: str, payload: AIApprovalDecision, service: AIService = Depends(get_ai_service), store: ProjectStore = Depends(get_project_store), jobs: PipelineJobManager = Depends(get_job_manager)) -> AIApproval:
-    item=service.resolve_approval(approval_id,payload.decision)
-    if item is None: raise HTTPException(status_code=404, detail="Approval request not found")
-    if payload.decision == "approve" and item["tool_name"] == "start_pipeline":
-        try:
-            project=store.get(project_id); scope=store.get_scope(project_id); project_dir=store.project_dir(project_id)
-            jobs.start(project_id, project_dir, str(item["arguments"].get("pipeline_key","")), project.target, {}, [e.value for e in scope.entries if e.in_scope], [e.value for e in scope.entries if not e.in_scope])
-            item["execution"]="started"
-        except (ProjectNotFoundError, ValueError) as exc:
-            item["execution_error"]=str(exc)
-    return AIApproval.model_validate(item)
+def resolve_ai_approval(project_id: str, approval_id: str, payload: AIApprovalDecision, service: AIService = Depends(get_ai_service)) -> AIApproval:
+    item = next((row for row in service.approvals() if row["id"] == approval_id), None)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Approval request not found")
+    if payload.decision == "approve" and item["status"] == "pending":
+        service.resolve_approval(approval_id, "reject")
+        raise HTTPException(status_code=410, detail="This execution action has been retired. Configure and run tools from Transforms.")
+    return AIApproval.model_validate(service.resolve_approval(approval_id, payload.decision))

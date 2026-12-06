@@ -52,6 +52,7 @@ class ControlServer:
         status_fn=None,
         settings_fn=None,
         logs_fn=None,
+        disconnect_project_fn=None,
     ) -> None:
         self._traffic   = traffic
         self._get_stats = get_stats_fn
@@ -62,6 +63,7 @@ class ControlServer:
         self._status = status_fn
         self._settings = settings_fn
         self._logs = logs_fn
+        self._disconnect_project = disconnect_project_fn
         self._server: asyncio.Server | None = None
 
     async def start(self) -> None:
@@ -118,6 +120,12 @@ class ControlServer:
 
     async def _dispatch(self, cmd: dict) -> object:
         action = cmd.get("action")
+        if action == "disconnect_project":
+            if self._disconnect_project is None:
+                raise ValueError("Restart the proxy to enable traffic routing")
+            if cmd.get("routing_scope"):
+                return await self._disconnect_project(str(cmd.get("project_id", "")), str(cmd["routing_scope"]))
+            return await self._disconnect_project(str(cmd.get("project_id", "")))
         if action == "get_status":
             if self._status is None:
                 raise ValueError("Restart the proxy to enable the console")
@@ -273,7 +281,8 @@ class ControlClient:
 
     def _rpc(self, cmd: dict) -> dict:
         try:
-            with socket.create_connection((self._host, self._port), timeout=70.0 if cmd.get("action") == "maintenance" else 5.0) as s:
+            timeout = 70.0 if cmd.get("action") == "maintenance" else 15.0 if cmd.get("action") == "disconnect_project" else 5.0
+            with socket.create_connection((self._host, self._port), timeout=timeout) as s:
                 s.sendall((json.dumps({**cmd, **({"desktop_token": os.environ["AWE_DESKTOP_TOKEN"]} if os.environ.get("AWE_DESKTOP_TOKEN") else {})}) + "\n").encode())
                 buf = b""
                 while True:

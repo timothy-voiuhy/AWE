@@ -84,16 +84,16 @@ function resourcePath(directory, resource) {
   return resolved
 }
 
-function copyDirectory(source, destination) {
+async function copyDirectory(source, destination) {
   manifestAt(source)
-  function verify(directory) {
-    for (const entry of fs.readdirSync(directory, {withFileTypes:true})) {
+  async function verify(directory) {
+    for (const entry of await fs.promises.readdir(directory, {withFileTypes:true})) {
       if (entry.isSymbolicLink()) throw Error('Extension folders cannot contain symbolic links. Choose a built extension folder.')
-      if (entry.isDirectory()) verify(path.join(directory, entry.name))
+      if (entry.isDirectory()) await verify(path.join(directory, entry.name))
     }
   }
-  verify(source)
-  fs.cpSync(source, destination, {recursive:true, errorOnExist:true, force:false})
+  await verify(source)
+  await fs.promises.cp(source, destination, {recursive:true, errorOnExist:true, force:false})
 }
 
 function unpackArchive(file, destination) {

@@ -1,8 +1,11 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { randomBytes } = require('node:crypto')
+const { SETTINGS_KEY, validateSettings } = require('./app-settings.cjs')
 const MAX_SIZE = 5 * 1024 * 1024
 function validPreference(key, value) {
+  if (key === SETTINGS_KEY) { try { validateSettings(value, true); return true } catch { return false } }
+  if (typeof key === 'string' && /^awe-models:[a-z0-9_-]{1,128}:active$/i.test(key)) return typeof value === 'string' && (value === '' || /^[a-f0-9]{32}$/.test(value))
   const match = typeof key === 'string' && key.match(/^awe-sitemap:[a-z0-9_-]{1,128}:(expanded|request|query|method|scope|hide-static|filters|detail-tab)$/i)
   if (!match) return false
   const field = match[1]
@@ -44,13 +47,36 @@ class Preferences {
     }
   }
 }
-function installPreferences(ipcMain, file, trusted) {
+function installPreferences(ipcMain, file, trusted, options = {}) {
   const store = new Preferences(file)
   ipcMain.on('awe:preferences:get', event => { event.returnValue = trusted(event) ? store.snapshot() : {} })
   ipcMain.on('awe:preferences:set', (event, payload) => {
     if (!trusted(event)) return
+    if (payload?.key === SETTINGS_KEY) return // App preferences require an acknowledged save.
     try { store.set(payload?.key, payload?.value) } catch { /* View state must not interrupt the application. */ }
   })
+  if (ipcMain.handle) {
+    ipcMain.handle('awe:preferences:load', event => {
+      if (!trusted(event)) throw Error('Untrusted preferences sender')
+      return store.snapshot()
+    })
+    ipcMain.handle('awe:settings:save', async (event, value) => {
+      if (!trusted(event)) throw Error('Untrusted settings sender')
+      const clean = validateSettings(value)
+      store.set(SETTINGS_KEY, clean)
+      options.onChange?.(clean)
+      return { saved: true }
+    })
+    ipcMain.handle('awe:settings:download-directory', event => {
+      if (!trusted(event)) throw Error('Untrusted settings sender')
+      return options.chooseDownloadDirectory?.() ?? null
+    })
+    ipcMain.handle('awe:settings:clear-permissions', event => {
+      if (!trusted(event)) throw Error('Untrusted settings sender')
+      options.clearPermissions?.()
+      return { cleared: true }
+    })
+  }
   return store
 }
 module.exports = { Preferences, installPreferences }

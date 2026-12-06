@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { readProjectNavigation } from '../../hooks/projectNavigation'
 import { bytesBase64, bytesHex, bytesText, makeId, makeStep, MAX_BYTES, MAX_STEPS, operationLabel, operations, validateRecipe, type InputFormat, type Operation, type RunResult, type Step, type Suggestion } from './decoder/engine'
 import { loadWorkspace, markWorkspacePersisted, newBuffer, presets, saveWorkspace, storageKey, validateWorkspace, workspaceIsPersisted, type BufferState, type Workspace } from './decoder/workspace'
 import type { SearchMode, SearchProgress, SearchReport } from './decoder/autoDecode'
@@ -138,8 +139,8 @@ function DecoderWorkbench({ projectId }: { projectId: string }) {
     const received = { ...active, input: incoming, format: 'text' as const, steps: [makeStep()], outputFormat: 'text' as const }
     previous.current = [...previous.current.slice(-19), active]; future.current = []
     commit({ ...state, buffers: state.buffers.map(item => item.id === active.id ? received : item) }); setStage(''); inputRef.current?.focus()
-    navigate(location.pathname + location.search + location.hash, { replace: true, state: null })
-  }, [incoming, location.key, location.pathname, location.search, location.hash, navigate, commit, hydrating])
+    navigate(location.pathname + location.search + location.hash, { replace: true, state: readProjectNavigation(location.state) })
+  }, [incoming, location.state, location.key, location.pathname, location.search, location.hash, navigate, commit, hydrating])
   const output = useMemo(() => {
     if (buffer.outputFormat === 'hex') return { value: bytesHex(result.bytes), binary: false }
     if (buffer.outputFormat === 'base64') return { value: bytesBase64(result.bytes), binary: false }

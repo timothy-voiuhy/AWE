@@ -64,14 +64,22 @@ test('captured connections populate exact URLs and many frames stay compact unti
 
 test('manual text and binary sessions use the selected endpoint and retain frames after disconnect', async ({ page }) => {
   const sockets: WebSocketRoute[] = []
-  await page.routeWebSocket(/wss?:\/\/example\.test/, socket => { sockets.push(socket); socket.onMessage(message => socket.send(message)) })
+  const targets: string[] = []
+  await page.routeWebSocket(/\/api\/v1\/projects\/sockets\/websockets\/live$/, socket => {
+    sockets.push(socket)
+    let ready = false
+    socket.onMessage(message => {
+      if (!ready) { targets.push(JSON.parse(String(message)).url); ready = true; socket.send(JSON.stringify({ type: 'ready' })) }
+      else socket.send(message)
+    })
+  })
   await fixtures(page)
   await page.locator('.ws-connections > button').nth(0).click()
   await page.getByRole('button', { name: 'Sent text frame 1', exact: true }).click()
   await page.getByRole('button', { name: 'Use payload', exact: true }).click()
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.getByRole('status')).toHaveText('Connected')
-  expect(sockets[0].url()).toBe(firstUrl)
+  expect(targets[0]).toBe(firstUrl)
   await expect(page.getByLabel('WebSocket URL', { exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '▶ Send Text', exact: true }).click()
   await expect(page.locator('.ws-frame')).toHaveCount(2)
@@ -83,7 +91,7 @@ test('manual text and binary sessions use the selected endpoint and retain frame
   await page.locator('.ws-connections > button').nth(1).click()
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.getByRole('status')).toHaveText('Connected')
-  expect(sockets[1].url()).toBe(secondUrl)
+  expect(targets[1]).toBe(secondUrl)
   await page.getByLabel('Send binary (hex)').check()
   await page.getByLabel('WebSocket message payload').fill('00 01 ff')
   await page.getByRole('button', { name: '▶ Send Binary', exact: true }).click()

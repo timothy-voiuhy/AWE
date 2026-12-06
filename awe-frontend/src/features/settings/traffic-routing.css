@@ -1,0 +1,27 @@
+.traffic-routing-settings { margin-block: 1rem; scroll-margin-top: 1rem; }
+.traffic-routing-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .75rem; margin-block: 1rem; }
+.traffic-routing-summary span { color: var(--muted, #9aa7ba); }
+.traffic-routing-settings footer { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.traffic-routing-badge { display: flex; align-items: center; gap: .65rem; padding: .55rem .75rem; margin-bottom: .5rem; border: 1px solid #42536b; border-radius: .5rem; color: #b8c4d7; font-size: .8rem; text-decoration: none; }
+.traffic-routing-badge.tor { color: #ccb2ff; border-color: #79609b; }
+.traffic-routing-badge.blocked { color: #ffb4a9; border-color: #9b605b; }
+.traffic-routing-badge em { font-style: normal; }
+.sidebar-collapsed .traffic-routing-badge em { display: none; }
+.tor-control { display:inline-flex; align-items:center; gap:.4rem; position:relative; flex-shrink:0; }
+.tor-toggle { width:32px; height:32px; display:inline-grid; place-items:center; padding:5px!important; color:var(--muted,#8993a3)!important; background:transparent!important; border:1px solid transparent!important; border-radius:6px; }
+.tor-toggle svg { width:21px; height:21px; }
+.tor-toggle:hover { background:rgba(128,128,128,.12)!important; }
+.tor-toggle.tor-on { color:#b58adb!important; background:rgba(125,70,152,.16)!important; border-color:rgba(181,138,219,.45)!important; }
+.tor-toggle.tor-blocked { border-color:#ef958c!important; }
+.tor-toggle[aria-busy=true] { opacity:.6; }
+.tor-control-error { color:var(--danger,#ef958c); font-size:.8rem; max-width:28rem; }
+.repeater-tabbar:has(> .tor-control) { grid-template-columns:minmax(0,1fr) auto auto auto; }
+.browser-toolbar:has(> .tor-control) { grid-template-columns:auto 220px minmax(0,1fr) auto; }
+.graphql-toolbar:has(> .tor-control) { grid-template-columns:auto minmax(0,1fr) 110px auto; }
+@media (max-width:760px) {
+  .browser-toolbar:has(> .tor-control) { grid-template-columns:auto minmax(0,1fr) auto; }
+  .browser-toolbar > .tor-control { grid-column:1; grid-row:1; }
+  .browser-toolbar:has(> .tor-control) > select { grid-column:2; grid-row:1; }
+  .browser-toolbar:has(> .tor-control) > .page-options { grid-column:3; grid-row:1; }
+  .graphql-toolbar:has(> .tor-control) { grid-template-columns:auto minmax(0,1fr); }
+}

@@ -1,0 +1,106 @@
+import { expect, test, type Page } from '@playwright/test'
+
+test.describe('global Docker tool terminals', () => {
+  test.skip(!process.env.E2E_DOCKER_TERMINALS_REAL, 'Requires the isolated Docker terminal backend fixture')
+  test.setTimeout(180_000)
+  async function setup(page: Page) {
+    await page.route('**/api/v1/auth/**', route => route.fulfill({ json: route.request().url().endsWith('setup-status') ? { configured: true } : { username:'fixture', csrf_token:'fixture' } }))
+    await page.route('**/api/v1/projects', route => route.fulfill({ json: [] }))
+    await page.route('**/api/v1/vault/categories', route => route.fulfill({ json: [] }))
+    await page.route('**/api/v1/docker/status', route => route.fulfill({ json: { available:true, version:'Fixture', message:'' } }))
+    await page.route('**/api/v1/docker/containers', route => route.fulfill({ json: [] }))
+    await page.route('**/api/v1/docker/operations**', route => route.fulfill({ json: [] }))
+    await page.route('**/api/v1/docker/images', route => route.fulfill({ json: [{ id:'fixture-image', tags:['alpine:3.22'], size_mb:8 }] }))
+    const tool = { key:'docker_terminal_fixture', image:'alpine:3.22', display_name:'Terminal fixture', description:'A real shell fixture', category:'custom', source:'build', image_present:true, param_specs:[], execution_mode:'passive', command_template:'', is_custom:false }
+    await page.route('**/api/v1/docker/tools', route => route.fulfill({ json: [tool, { ...tool, key:'missing-fixture', display_name:'Missing fixture', image:'missing:fixture', image_present:false }] }))
+    page.on('dialog', dialog => void dialog.accept())
+    await page.goto('/docker?tab=images')
+    await page.locator('.catalog-category-toggle').filter({ hasText:'custom' }).click()
+    await expect(page.getByLabel('Open terminal for Terminal fixture', { exact: true })).toBeEnabled({ timeout:30_000 })
+  }
+  async function output(page: Page, id: string) {
+    const response = await page.request.get(`/api/v1/docker/terminals/${id}/transcript`)
+    return response.text()
+  }
+  async function command(page: Page, text: string) {
+    const input = page.locator('.docker-terminal-slot:not([hidden]) .xterm-helper-textarea')
+    await input.focus(); await page.keyboard.type(text); await page.keyboard.press('Enter')
+  }
+  async function create(page: Page) {
+    const response = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/docker/terminals')
+    await page.getByLabel('Open terminal for Terminal fixture', { exact: true }).click()
+    const created = await (await response).json()
+    await expect.poll(() => new URL(page.url()).searchParams.get('terminal')).toBe(created.id)
+    await expect(page.getByRole('tab', { name:/^Terminals/ })).toHaveAttribute('aria-selected','true')
+    await expect(page.locator('.docker-terminal-slot:not([hidden]) .docker-console-toolbar')).toContainText('Connected', { timeout:45_000 })
+    return new URL(page.url()).searchParams.get('terminal')!
+  }
+  test('image actions open real shells, keep several tools, reattach, rename, resize, export and stop independently', async ({ page }, info) => {
+    const created: string[] = [], errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    try {
+      await setup(page)
+      await expect(page.getByLabel('Open terminal for Missing fixture', { exact:true })).toBeDisabled()
+      const first = await create(page); created.push(first)
+      await command(page, "printf 'FIRST_%s\\n' SHELL; test -t 0 && printf 'TTY_%s\\n' OK")
+      await expect.poll(() => output(page, first)).toContain('FIRST_SHELL\r\n')
+      await expect.poll(() => output(page, first)).toContain('TTY_OK\r\n')
+      await command(page, 'sleep 120')
+      await page.keyboard.press('Control+c')
+      await command(page, "printf 'CTRL_C_%s\\n' WORKED")
+      await expect.poll(() => output(page, first)).toContain('CTRL_C_WORKED\r\n')
+      await command(page, 'vi /output/editor.txt')
+      await page.waitForTimeout(200)
+      await page.keyboard.type('iAWE full screen editor')
+      await page.getByRole('tab', { name:'Images', exact:true }).click()
+      const second = await create(page); created.push(second)
+      expect(second).not.toBe(first)
+      await expect(page.getByRole('tablist', { name:'Open container terminals' }).getByRole('tab')).toHaveCount(2)
+      await command(page, "printf 'SECOND_%s\\n' SHELL")
+      await expect.poll(() => output(page, second)).toContain('SECOND_SHELL\r\n')
+      await page.getByRole('tablist', { name:'Open container terminals' }).getByRole('tab').filter({ hasText:first.slice(0,6) }).click()
+      await expect(page.locator('.docker-terminal-slot:not([hidden]) .docker-console-toolbar')).toContainText('Connected', { timeout:15000 })
+      await page.locator('.docker-terminal-slot:not([hidden]) .xterm-helper-textarea').focus()
+      await page.keyboard.press('Escape')
+      await page.keyboard.type(':wq')
+      await page.keyboard.press('Enter')
+      await command(page, 'cat /output/editor.txt')
+      await expect.poll(() => output(page, first)).toContain('AWE full screen editor\r\n')
+      await command(page, "printf 'RETURN_%s\\n' FIRST")
+      await expect.poll(() => output(page, first)).toContain('RETURN_FIRST\r\n')
+      await page.locator('.docker-terminal-slot:not([hidden])').getByLabel('Terminal options for Terminal fixture', { exact:true }).click()
+      await page.getByRole('button', { name:'Rename terminal', exact:true }).click()
+      const rename = page.getByRole('dialog', { name:'Rename container terminal', exact:true })
+      await rename.getByLabel('Terminal name', { exact:true }).fill('Authorization shell')
+      await rename.getByRole('button', { name:'Save name', exact:true }).click()
+      await expect(rename).not.toBeVisible()
+      await expect(page.locator('.docker-terminal-slot:not([hidden]) .docker-console-toolbar')).toContainText('Authorization shell')
+      await page.setViewportSize({ width:1000, height:750 })
+      await command(page, "printf 'SIZE '; stty size")
+      await expect.poll(() => output(page, first)).toMatch(/SIZE \d+ \d+/)
+      await page.getByRole('tab', { name:'Images', exact:true }).click()
+      await page.getByRole('tab', { name:/^Terminals/ }).click()
+      await expect(page.locator('.docker-terminal-slot:not([hidden]) .docker-console-toolbar')).toContainText('Connected')
+      await page.reload()
+      await expect(page.locator('.docker-terminal-slot:not([hidden]) .docker-console-toolbar')).toContainText('Connected', { timeout:30_000 })
+      await command(page, "printf 'RELOAD_%s\\n' OK")
+      await expect.poll(() => output(page, first)).toContain('RELOAD_OK\r\n')
+      await page.getByLabel('Terminal options for Authorization shell', { exact:true }).click()
+      const download = page.waitForEvent('download')
+      await page.getByRole('link', { name:'Download transcript', exact:true }).click()
+      await (await download).saveAs(info.outputPath('terminal.log'))
+      await page.getByLabel('Terminal options for Authorization shell', { exact:true }).click()
+      await page.getByRole('button', { name:'Stop container', exact:true }).click()
+      await expect.poll(async () => (await (await page.request.get(`/api/v1/docker/terminals/${first}`)).json()).status).toBe('stopped')
+      expect((await (await page.request.get(`/api/v1/docker/terminals/${second}`)).json()).status).toBe('active')
+      await page.screenshot({ path:'/tmp/awe-docker-terminals.png' })
+      expect(errors).toEqual([])
+    } finally {
+      const records = await (await page.request.get('/api/v1/docker/terminals')).json()
+      for (const id of new Set([...created, ...records.filter((row: { tool_key: string }) => row.tool_key === 'docker_terminal_fixture').map((row: { id: string }) => row.id)])) {
+        await page.request.post(`/api/v1/docker/terminals/${id}/stop`)
+        await page.request.delete(`/api/v1/docker/terminals/${id}`)
+      }
+    }
+  })
+})

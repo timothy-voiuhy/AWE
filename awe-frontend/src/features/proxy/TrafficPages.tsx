@@ -82,7 +82,7 @@ function ProjectSiteMap({ projectId }: { projectId: string }) {
   const entries = useMemo(() => {
     const latest = new Map<string, TrafficEntry>()
     const endpoint = (entry: TrafficEntry) => JSON.stringify([entry.host, entry.method, entry.path])
-    for (const entry of traffic.data || []) if (!entry.tool_source && !latest.has(endpoint(entry))) latest.set(endpoint(entry), entry)
+    for (const entry of traffic.data || []) if ((!entry.tool_source || entry.tool_source === 'crawler') && !latest.has(endpoint(entry))) latest.set(endpoint(entry), entry)
     // A direct link must inspect the exact capture, including an older duplicate
     // or a transaction outside the latest 5,000 summaries.
     if (active) latest.set(endpoint(active), active)
@@ -144,7 +144,7 @@ function ProjectSiteMap({ projectId }: { projectId: string }) {
         {!traffic.isPending && !traffic.isError && !trees.length && <div className="empty compact">No captured endpoints match this view.</div>}
       </aside>
       <section className="panel sitemap-detail">
-        {active ? <><header><div><b>{active.method} {active.host}{active.path}</b><i className={statusClass(active.status_code)}>{active.status_code}</i></div><nav><button onClick={() => navigate(`/projects/${projectId}/repeater`, { state: { request: requestFor(active) } })}>Send to Repeater</button><button onClick={() => navigate(`/projects/${projectId}/intruder`, { state: { request: requestFor(active) } })}>Send to Intruder</button><button onClick={() => saveEvidence.mutate(active.id)} disabled={saveEvidence.isPending}>Save evidence</button><button className="danger" onClick={() => { if (confirm('Delete this endpoint transaction?')) removeOne.mutate(active.id) }}>Delete entry</button></nav></header>
+        {active ? <><header><div><b>{active.method} {active.host}{active.path}</b><i className={statusClass(active.status_code)}>{active.status_code}</i></div><nav><button onClick={() => navigate(`/projects/${projectId}/crawler`, { state: { crawlUrl: String(active.request.url || `https://${active.host}${active.path}`) } })}>Crawl from here</button><button onClick={() => navigate(`/projects/${projectId}/repeater`, { state: { request: requestFor(active) } })}>Send to Repeater</button><button onClick={() => navigate(`/projects/${projectId}/intruder`, { state: { request: requestFor(active) } })}>Send to Intruder</button><button onClick={() => saveEvidence.mutate(active.id)} disabled={saveEvidence.isPending}>Save evidence</button><button className="danger" onClick={() => { if (confirm('Delete this endpoint transaction?')) removeOne.mutate(active.id) }}>Delete entry</button></nav></header>
           <div className="history-detail-tabs">{(['request', 'response', 'render'] as const).map(tab => <button className={detailTab === tab ? 'selected' : ''} onClick={() => setDetailTab(tab)} key={tab}>{tab}</button>)}</div>
           <div className="sitemap-message" role="region" aria-label={detailTab === 'request' ? 'Captured request' : detailTab === 'response' ? 'Captured response' : 'Rendered response'} tabIndex={0}>
             {detail.isPending ? <div className="empty"><Spinner label="Loading transaction…" /></div> : detail.isError ? <p className="error" role="alert">Could not load transaction details: {detail.error.message}</p> : detailTab === 'request' ? formatMessage(active.request) : detailTab === 'response' ? formatMessage(active.response) : <ResponseRender item={active} />}

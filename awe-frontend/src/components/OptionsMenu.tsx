@@ -1,3 +1,4 @@
+import { interfaceScale } from '../features/settings/preferences'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -23,8 +24,8 @@ export function OptionsMenu({ children, label = 'Page options', floating = false
       if (!anchor || !panel) return
       const below = anchor.bottom + 6
       setPosition({
-        left: Math.max(8, Math.min(anchor.right - panel.width, window.innerWidth - panel.width - 8)),
-        top: Math.max(8, below + panel.height <= window.innerHeight - 8 ? below : anchor.top - panel.height - 6),
+        left: Math.max(8, Math.min(anchor.right - panel.width, window.innerWidth - panel.width - 8)) / interfaceScale(),
+        top: Math.max(8, below + panel.height <= window.innerHeight - 8 ? below : anchor.top - panel.height - 6) / interfaceScale(),
       })
     }
     place()
@@ -33,7 +34,7 @@ export function OptionsMenu({ children, label = 'Page options', floating = false
     return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
   }, [floating, open])
 
-  const panel = <div ref={panelRef} className={`page-options-panel${floating ? ' page-options-floating' : ''}`} style={floating ? { position: 'fixed', ...position, right: 'auto', zIndex: 1000, maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' } : undefined} onClick={event => {
+  const panel = <div ref={panelRef} className={`page-options-panel${floating ? ' page-options-floating' : ''}`} style={floating ? { position: 'fixed', ...position, right: 'auto', zIndex: 1000, maxHeight: 'calc(var(--awe-vh, 100dvh) - 16px)', overflowY: 'auto' } : undefined} onClick={event => {
     const action = (event.target as HTMLElement).closest('button, a')
     if (action && !action.hasAttribute('disabled')) ref.current?.removeAttribute('open')
   }}>{children}</div>
@@ -45,6 +46,6 @@ export function OptionsMenu({ children, label = 'Page options', floating = false
     }
   }}>
     <summary aria-label={label} title={label}>{trigger || <span aria-hidden="true">⋮</span>}</summary>
-    {floating ? open && createPortal(panel, document.body) : panel}
+    {floating ? open && createPortal(panel, ref.current?.closest('dialog') || document.body) : panel}
   </details>
 }

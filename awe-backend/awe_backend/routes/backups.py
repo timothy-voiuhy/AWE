@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from ..backups import ACTIVE, LOCK, BackupError, BackupService
 from ..config import Settings, get_settings
 from ..projects import ProjectNotFoundError
-from .dependencies import get_job_manager, get_intruder_job_manager, get_proxy_control, get_docker_operation_manager
+from .dependencies import get_intruder_job_manager, get_proxy_control, get_docker_operation_manager
 from ..projects import ProjectStore
 
 router = APIRouter()
@@ -60,11 +60,10 @@ def service(settings):
 
 
 def ensure_idle(settings, project_id=None):
-    jobs = get_job_manager(settings)
+    from ..crawler.manager import crawler_manager
+    if crawler_manager(settings).active(project_id):
+        raise HTTPException(409, 'Pause or cancel active crawls before exporting or restoring data')
     projects = [project_id] if project_id else [p.id for p in ProjectStore(settings.workspace_dir).list()]
-    for pid in projects:
-        if any(job.status in ACTIVE for job in jobs.list_for_project(pid)):
-            raise HTTPException(409, 'Stop active project runs before exporting or restoring data')
     from ..session_service import session_service
     sessions = session_service().rows.values()
     if any(row.get('status') in ACTIVE and (project_id is None or row.get('project_id') == project_id) for row in sessions):

@@ -259,6 +259,10 @@ def run_docker_tool(project_id: str, key: str, payload: DockerToolRun, store: Pr
     tool = TOOL_REGISTRY.get(key)
     if not tool:
         raise HTTPException(status_code=404, detail="Tool not found")
+    from egress.containers import validate_tool, image_scope
+    from egress import policy
+    with policy.scope(image_scope(tool.image)):
+        validate_tool(project_dir, key, payload.params)
     if getattr(tool, "execution_mode", "passive") in {"active", "high_risk"} and not payload.approved:
         raise HTTPException(status_code=409, detail="This tool requires explicit approval before execution")
     require_ready(tool_preflight([key], service))

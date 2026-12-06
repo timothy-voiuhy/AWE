@@ -44,4 +44,4 @@ This file tracks product-depth work that is still missing from the web-first AWE
 - [ ] Add API tests for composite transforms, live-subdomain filtering, focus traversal, graph limits, provenance, and revision conflicts.
 - [ ] Add frontend interaction tests for graph full-workspace mode, selection tools, transform creation, transform logs, and export.
 - [ ] Add accessibility coverage for keyboard navigation, tooltip behavior, color contrast, and non-color status cues.
-- [ ] Expand markdown docs for parser contracts, result models, graph entity kinds, pipeline stages, auth/session handling, proxy setup, Docker lifecycle, AI approvals, and troubleshooting.
+- [ ] Expand markdown docs for parser contracts, result models, graph entity kinds, composite transform stages, auth/session handling, proxy setup, Docker lifecycle, AI approvals, and troubleshooting.

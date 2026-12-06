@@ -3,7 +3,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 export function readStoredValue<T>(key: string | undefined, fallback: T, valid?: (value: unknown) => boolean): T {
   if (!key) return fallback
   try {
-    const persisted = typeof window !== 'undefined' && key.startsWith('awe-sitemap:') ? window.aweDesktop?.getPreference?.(key) : undefined
+    const persisted = typeof window !== 'undefined' && /^awe-(sitemap|models):/.test(key) ? window.aweDesktop?.getPreference?.(key) : undefined
     let value: unknown = persisted
     if (persisted === undefined) {
       const raw = localStorage.getItem(key)
@@ -15,7 +15,7 @@ export function readStoredValue<T>(key: string | undefined, fallback: T, valid?:
 }
 
 export function writeStoredValue(key: string, value: unknown) {
-  try { if (typeof window !== 'undefined' && key.startsWith('awe-sitemap:')) window.aweDesktop?.setPreference?.(key, value) } catch { /* Web deployments use browser storage below. */ }
+  try { if (typeof window !== 'undefined' && /^awe-(sitemap|models):/.test(key)) window.aweDesktop?.setPreference?.(key, value) } catch { /* Web deployments use browser storage below. */ }
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* View preferences are optional. */ }
 }
 

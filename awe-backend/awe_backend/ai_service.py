@@ -134,12 +134,13 @@ class AIService:
 
     def tool_specs(self) -> list[dict]:
         def fn(name, description, properties=None): return {"type":"function","function":{"name":name,"description":description,"parameters":{"type":"object","properties":properties or {}}}}
-        return [fn("project_context","Read the current AWE project target and scope"),fn("recent_traffic","Read recent proxy traffic",{"limit":{"type":"integer","minimum":1,"maximum":50}}),fn("scan_sessions","List recent scan sessions",{"limit":{"type":"integer","minimum":1,"maximum":50}}),fn("session_results","Read stored results for a scan session",{"session_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}}),fn("start_pipeline","Start a project pipeline; this always requires user approval",{"pipeline_key":{"type":"string"}})]
+        return [fn("project_context","Read the current AWE project target and scope"),fn("recent_traffic","Read recent proxy traffic",{"limit":{"type":"integer","minimum":1,"maximum":50}}),fn("scan_sessions","List recent scan sessions",{"limit":{"type":"integer","minimum":1,"maximum":50}}),fn("session_results","Read stored results for a scan session",{"session_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}})]
 
     def execute_tool(self, name: str, arguments: dict, conversation_id: str = "") -> object:
         if name == "project_context": return self.project_context()
-        if name == "start_pipeline": return {"approval_required":True, **self.request_approval(conversation_id,"start_pipeline",arguments,"high")}
         if name == "recent_traffic": return self.recent_traffic(int(arguments.get("limit",20)))
+        if name not in {"scan_sessions", "session_results"}:
+            return {"error": f"Unknown tool: {name}"}
         try:
             from database.mongo import get_db
             db=get_db(str(self.root.parent))

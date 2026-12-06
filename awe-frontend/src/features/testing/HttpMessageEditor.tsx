@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Compartment, EditorState, Transaction } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, drawSelection, hoverTooltip, keymap, lineNumbers, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { bracketMatching, indentUnit } from '@codemirror/language'
@@ -8,8 +8,10 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { bodyFormats, contentTypeOf, detectBodyFormat, findJwts, formatMessage, replaceFormattedBody, splitMessage, type BodyFormat, type DetectedJwt } from './httpMessage'
 import { messageHighlighting, messageLanguage } from './httpLanguage'
+import { interfaceScale, useAppSettings } from '../settings/preferences'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import type { HttpMessageProps } from './HttpMessageView'
+import { readProjectNavigation } from '../../hooks/projectNavigation'
 
 const editorTheme = EditorView.theme({
   '&': { height: '100%', color: '#cdd6f4', backgroundColor: '#0d121a' },
@@ -47,17 +49,22 @@ function jwtMarks(view: EditorView): DecorationSet {
 }
 
 export default function HttpMessageEditor({ value, onChange, bodyOnly = false, contentType = '', language, label = 'HTTP message', className = '' }: HttpMessageProps) {
-  const { projectId = '' } = useParams(), navigate = useNavigate()
+  const { projectId: routeProjectId = '' } = useParams(), navigate = useNavigate(), location = useLocation()
+  const projectId = routeProjectId || readProjectNavigation(location.state)?.projectId || ''
+  const preferences = useAppSettings()
   const [format, setFormat] = useState<BodyFormat | 'auto'>(language || 'auto')
-  const [wrap, setWrap] = useState(true), [numbers, setNumbers] = useState(true)
+  const [wrap, setWrap] = useState(preferences.editor.wrap), [numbers, setNumbers] = useState(preferences.editor.lineNumbers)
   const [preview, setPreview] = useState<{ source: string; format: BodyFormat; text: string }>()
   const [pretty, setPretty] = useState(false), [busy, setBusy] = useState(false), [notice, setNotice] = useState(''), [error, setError] = useState('')
-  const [autoPretty, setAutoPretty] = useState(true)
+  const [autoPretty, setAutoPretty] = useState(preferences.editor.pretty)
   const [menu, setMenu] = useState<{ jwt?: DetectedJwt; selection: string; x: number; y: number }>()
+  useEffect(() => setWrap(preferences.editor.wrap), [preferences.editor.wrap])
+  useEffect(() => setNumbers(preferences.editor.lineNumbers), [preferences.editor.lineNumbers])
+  useEffect(() => { setAutoPretty(preferences.editor.pretty); if (!preferences.editor.pretty) setPretty(false) }, [preferences.editor.pretty])
   const host = useRef<HTMLDivElement>(null), editor = useRef<EditorView>(), menuRef = useRef<HTMLDivElement>(null)
   const config = useRef(new Compartment()), replacing = useRef(false)
-  const callbacks = useRef({ onChange, analyze: (jwt: DetectedJwt) => { navigate(`${projectId ? `/projects/${projectId}` : ""}/jwt`, { state: { token: jwt.token, source: label } }) }, decode: (input: string) => { navigate('/decoder', { state: { input, source: label } }) }, compare: (input: string, compareSide: 'left' | 'right') => navigate('/comparer', { state: { input, compareSide, source: label } }) })
-  callbacks.current = { onChange, analyze: jwt => navigate(`${projectId ? `/projects/${projectId}` : ""}/jwt`, { state: { token: jwt.token, source: label } }), decode: input => navigate('/decoder', { state: { input, source: label } }), compare: (input, compareSide) => navigate('/comparer', { state: { input, compareSide, source: label } }) }
+  const callbacks = useRef({ onChange, analyze: (jwt: DetectedJwt) => { navigate(`${projectId ? `/projects/${projectId}` : ""}/jwt`, { state: { token: jwt.token, source: label } }) }, decode: (input: string) => { navigate('/decoder', { state: { input, source: label, projectId } }) }, compare: (input: string, compareSide: 'left' | 'right') => navigate('/comparer', { state: { input, compareSide, source: label, projectId } }) })
+  callbacks.current = { onChange, analyze: jwt => navigate(`${projectId ? `/projects/${projectId}` : ""}/jwt`, { state: { token: jwt.token, source: label } }), decode: input => navigate('/decoder', { state: { input, source: label, projectId } }), compare: (input, compareSide) => navigate('/comparer', { state: { input, compareSide, source: label, projectId } }) }
   const body = splitMessage(value, bodyOnly).body
   const detected = detectBodyFormat(body, contentType || (bodyOnly ? '' : contentTypeOf(value)))
   const resolved = format === 'auto' ? detected : format
@@ -72,7 +79,7 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, c
 
   useEffect(() => {
     const view = new EditorView({ parent: host.current!, state: EditorState.create({ doc: initial.current, extensions: [
-      config.current.of([]), editorTheme, messageHighlighting, history(), drawSelection(), bracketMatching(), indentUnit.of('  '),
+      config.current.of([]), editorTheme, messageHighlighting, history(), drawSelection(), bracketMatching(),
       search({ top: true }), highlightSelectionMatches(), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       ViewPlugin.fromClass(class {
         decorations: DecorationSet
@@ -119,12 +126,12 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, c
 
   useEffect(() => {
     editor.current?.dispatch({ effects: config.current.reconfigure([
-      messageLanguage(resolved, bodyOnly), ...(wrap ? [EditorView.lineWrapping] : []), ...(numbers ? [lineNumbers()] : []),
+      messageLanguage(resolved, bodyOnly), EditorState.tabSize.of(preferences.editor.tabSize), indentUnit.of(' '.repeat(preferences.editor.tabSize)), ...(wrap ? [EditorView.lineWrapping] : []), ...(numbers ? [lineNumbers()] : []),
       EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
       EditorView.contentAttributes.of({ 'aria-label': label, role: 'textbox', 'aria-multiline': 'true', 'aria-readonly': String(readOnly), spellcheck: 'false', tabindex: '0' }),
       EditorState.lineSeparator.of(lineSeparator),
     ]) })
-  }, [resolved, bodyOnly, wrap, numbers, readOnly, label, lineSeparator])
+  }, [resolved, bodyOnly, wrap, numbers, readOnly, label, lineSeparator, preferences.editor.tabSize])
 
   useEffect(() => {
     const view = editor.current
@@ -191,7 +198,7 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, c
     {error && <p className="http-message-error" role="alert">{error}</p>}
     {notice && <p className="http-message-note" role="status">{notice}</p>}
     <div className="http-message-editor http-code" ref={host} />
-    {menu && createPortal(<div className="http-message-context-menu" ref={menuRef} role="menu" aria-label="Message actions" style={{ left: menu.x, top: menu.y }} onKeyDown={event => {
+    {menu && createPortal(<div className="http-message-context-menu" ref={menuRef} role="menu" aria-label="Message actions" style={{ left: menu.x / interfaceScale(), top: menu.y / interfaceScale() }} onKeyDown={event => {
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         event.preventDefault(); const items = [...menuRef.current!.querySelectorAll<HTMLButtonElement>('button')], current = items.indexOf(document.activeElement as HTMLButtonElement)
         items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (current + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length]?.focus()
@@ -200,6 +207,6 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, c
       {menu.selection && <><button type="button" role="menuitem" onClick={() => { callbacks.current.decode(menu.selection); setMenu(undefined) }}>Decode</button><button type="button" role="menuitem" onClick={() => { callbacks.current.compare(menu.selection, 'left'); setMenu(undefined) }}>Compare as original</button><button type="button" role="menuitem" onClick={() => { callbacks.current.compare(menu.selection, 'right'); setMenu(undefined) }}>Compare as modified</button><button type="button" role="menuitem" onClick={() => { void copy(menu.selection); setMenu(undefined) }}>Copy selection</button></>}
       {menu.jwt && <><button type="button" role="menuitem" onClick={() => { callbacks.current.analyze(menu.jwt!); setMenu(undefined) }}>Analyze JWT</button><button type="button" role="menuitem" onClick={() => { void copy(menu.jwt!.token); setMenu(undefined) }}>Copy token</button></>}
       <button type="button" role="menuitem" onClick={() => { const view = editor.current; if (view) { view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }); view.focus() } setMenu(undefined) }}>Select all</button>
-    </div>, document.body)}
+    </div>, host.current?.closest('dialog') || document.body)}
   </section>
 }

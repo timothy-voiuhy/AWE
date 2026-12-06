@@ -1,4 +1,5 @@
 FROM golang:1.24-alpine AS builder
+ENV GOTOOLCHAIN=auto
 RUN go install github.com/j3ssie/metabigor@latest
 
 FROM alpine:3.19

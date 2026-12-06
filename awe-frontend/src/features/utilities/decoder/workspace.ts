@@ -1,3 +1,4 @@
+import { getSettings } from '../../settings/preferences'
 import { makeId, makeStep, validateRecipe, type InputFormat, type Step } from './engine'
 
 export interface BufferState { id: string; name: string; input: string; format: InputFormat; steps: Step[]; outputFormat: InputFormat; wrap: boolean; fileName: string }
@@ -8,7 +9,7 @@ const durable = new Map<string, boolean>()
 export const markWorkspacePersisted = (key: string, saved: boolean) => { durable.set(key, saved) }
 export const workspaceIsPersisted = (key: string) => durable.get(key) !== false
 export const storageKey = (projectId: string) => `awe-decoder:v1:${projectId || 'global'}`
-export const newBuffer = (name = 'Buffer 1'): BufferState => ({ id: makeId(), name, input: '', format: 'text', steps: [makeStep()], outputFormat: 'text', wrap: true, fileName: 'decoder-output.bin' })
+export const newBuffer = (name = 'Buffer 1'): BufferState => ({ id: makeId(), name, input: '', format: 'text', steps: [makeStep()], outputFormat: 'text', wrap: getSettings().editor.wrap, fileName: 'decoder-output.bin' })
 export function newWorkspace(): Workspace { const buffer = newBuffer(); return { version: 1, activeId: buffer.id, buffers: [buffer], recipes: [] } }
 export function validateWorkspace(value: unknown): Workspace {
   if (!value || typeof value !== 'object') throw Error('Invalid Decoder workspace.')

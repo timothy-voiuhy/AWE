@@ -1,7 +1,6 @@
-import { Children, createContext, isValidElement, useContext, useState, type ReactNode } from 'react'
+import { Children, createContext, isValidElement, useContext, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { JsonAttachmentDialog } from './JsonAttachmentDialog'
 import { Link } from 'react-router-dom'
 import { notesApi, type Attachment, type Note, type NoteSummary } from './client'
 import { attachmentFor, headingId, resolveNote, transformWikilinks } from './links'
@@ -15,8 +14,7 @@ function decoded(value: string) { try { return decodeURIComponent(value) } catch
 function textOf(children: ReactNode): string {
   return Children.toArray(children).map(child => typeof child === 'string' || typeof child === 'number' ? String(child) : isValidElement<{ children?: ReactNode }>(child) ? textOf(child.props.children) : '').join('')
 }
-export function NotePreview({ note, notes, attachments, projectId, onOpen, onMissing, onContentChange }: { note: Note; notes: NoteSummary[]; attachments: Attachment[]; projectId: string; onOpen: (id: string, heading?: string) => void; onMissing: (target: string) => void; onContentChange?: (content: string) => void }) {
-  const [jsonAttachment, setJsonAttachment] = useState<Attachment | null>(null)
+export function NotePreview({ note, notes, attachments, projectId, onOpen, onMissing, onContentChange, onOpenJson }: { note: Note; notes: NoteSummary[]; attachments: Attachment[]; projectId: string; onOpen: (id: string, heading?: string) => void; onMissing: (target: string) => void; onContentChange?: (content: string) => void; onOpenJson: (attachment: Attachment) => void }) {
   const lines = note.content.split('\n')
   const components: Components = {
     input: ({ type, checked }) => <TaskInput type={type} checked={checked} />,
@@ -33,7 +31,7 @@ export function NotePreview({ note, notes, attachments, projectId, onOpen, onMis
       const wiki = href.startsWith('#awe-wiki=')
       const target = wiki ? decoded(href.slice(10)) : href
       const attachment = attachmentFor(target, note.folder, attachments)
-      if (attachment && /\.json$/i.test(attachment.name)) return <a href={notesApi.attachmentUrl(projectId, attachment)} onClick={event => { event.preventDefault(); setJsonAttachment(attachment) }}>{children}</a>
+      if (attachment && /\.json$/i.test(attachment.name)) return <a href={notesApi.attachmentUrl(projectId, attachment)} onClick={event => { event.preventDefault(); onOpenJson(attachment) }}>{children}</a>
       if (attachment) return <a href={notesApi.attachmentUrl(projectId, attachment)} target="_blank" rel="noreferrer">{children}</a>
       if (!wiki && /^\/(projects(?:\/|$)|vault(?:\/|$)|database(?:\/|$)|docker(?:\?|$))/.test(href)) return <Link to={href}>{children}</Link>
       if (!wiki && /^(https?:|mailto:|tel:)/i.test(href)) return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
@@ -46,7 +44,7 @@ export function NotePreview({ note, notes, attachments, projectId, onOpen, onMis
       const target = wiki ? decoded(src.slice(10)) : src
       const attachment = attachmentFor(target, note.folder, attachments)
       if (attachment && attachment.media_type.startsWith('image/')) return <img src={notesApi.attachmentUrl(projectId, attachment)} alt={alt || attachment.name} loading="lazy" />
-      if (attachment && /\.json$/i.test(attachment.name)) return <a href={notesApi.attachmentUrl(projectId, attachment)} onClick={event => { event.preventDefault(); setJsonAttachment(attachment) }}>{alt || attachment.name}</a>
+      if (attachment && /\.json$/i.test(attachment.name)) return <a href={notesApi.attachmentUrl(projectId, attachment)} onClick={event => { event.preventDefault(); onOpenJson(attachment) }}>{alt || attachment.name}</a>
       if (attachment) return <a href={notesApi.attachmentUrl(projectId, attachment)} target="_blank" rel="noreferrer">{attachment.name}</a>
       if (wiki) {
         const linked = resolveNote(target, note.folder, notes).note
@@ -59,5 +57,5 @@ export function NotePreview({ note, notes, attachments, projectId, onOpen, onMis
     h3: ({ children }) => <h3 id={headingId(textOf(children))}>{children}</h3>,
     h4: ({ children }) => <h4 id={headingId(textOf(children))}>{children}</h4>,
   }
-  return <><article className="markdown-content notebook-preview" aria-label="Note preview"><ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={value => value.startsWith('#awe-wiki=') ? value : defaultUrlTransform(value)}>{transformWikilinks(note.content)}</ReactMarkdown></article>{jsonAttachment && <JsonAttachmentDialog projectId={projectId} attachment={jsonAttachment} onClose={() => setJsonAttachment(null)} />}</>
+  return <article className="markdown-content notebook-preview" aria-label="Note preview"><ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={value => value.startsWith('#awe-wiki=') ? value : defaultUrlTransform(value)}>{transformWikilinks(note.content)}</ReactMarkdown></article>
 }

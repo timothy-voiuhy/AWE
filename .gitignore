@@ -101,3 +101,6 @@ awe-desktop/runtime/
 awe-desktop/release/
 
 .vite/
+
+# Generated locally hosted drawing fonts
+awe-frontend/public/vendor/excalidraw/

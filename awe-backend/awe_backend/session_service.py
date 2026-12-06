@@ -114,11 +114,20 @@ class SessionService:
             raise
 
     async def create(self, project_id, project_dir, payload):
+        from egress import policy
+        with policy.scope('ssh' if payload.kind == 'ssh' else 'tcp'), policy.project(project_dir), policy.activity(project_dir):
+            return await self._create_network(project_id, project_dir, payload)
+
+    async def _create_network(self, project_id, project_dir, payload):
+        from egress import policy
+        if payload.kind == "listener" and policy.proxy_url():
+            raise ValueError("Inbound callback listeners are unavailable in Tor mode.")
         await self.start()
         if payload.run_id:
             RunOutputs(project_dir, payload.run_id).metadata()
         kind = payload.kind
         row = self._new(project_id, project_dir, kind, payload.run_id, host=payload.host, port=payload.port, label=payload.label or kind, expected_peer=payload.expected_peer)
+        row['routing_scope'] = policy.routing_scope.get()
         sid = row["id"]
         try:
             if kind == "ssh":
@@ -130,14 +139,23 @@ class SessionService:
                     kwargs["client_keys"] = [asyncssh.import_private_key(payload.private_key, passphrase=payload.key_passphrase or None)]
                 else:
                     kwargs["password"] = payload.password
-                connection = await asyncio.wait_for(asyncssh.connect(**kwargs), 30)
+                sock = await policy.socket_for(payload.host, payload.port or 22)
+                if sock:
+                    kwargs["sock"] = sock
+                    kwargs.update(config=None, canonicalize_hostname=False)
+                try:
+                    connection = await asyncio.wait_for(asyncssh.connect(**kwargs), 30)
+                except BaseException:
+                    if sock:
+                        sock.close()
+                    raise
                 process = await connection.create_process(term_type="xterm-256color", term_size=(120, 32), encoding=None)
                 self.transports[sid] = (connection, process)
                 row["capabilities"].append("resize")
                 row["status"] = "active"
                 self.tasks[sid] = asyncio.create_task(self._read_network(row, process.stdout, "ssh"))
             elif kind == "tcp":
-                reader, writer = await asyncio.wait_for(asyncio.open_connection(payload.host, payload.port), 30)
+                reader, writer = await asyncio.wait_for(policy.open_connection(payload.host, payload.port), 30)
                 self.transports[sid] = writer
                 row["status"] = "active"
                 self.tasks[sid] = asyncio.create_task(self._read_network(row, reader, "tcp"))

@@ -7,6 +7,7 @@ import { api, BrowserSession } from '../../api/client'
 
 import { desktop } from '../../api/desktop'
 import { DesktopBrowserPage } from './DesktopBrowserPage'
+import { TorToggle } from '../settings/TorToggle'
 
 export function BrowserPage() {
   return desktop() ? <DesktopBrowserPage /> : <RemoteBrowserPage />
@@ -113,7 +114,7 @@ function RemoteBrowserPage() {
     event.preventDefault()
     setError('')
     if (!/^https?:\/\//i.test(url)) {
-      setError('Use an http:// or https:// URL inside the project scope.')
+      setError('Use an http:// or https:// URL.')
       return
     }
     navigate.mutate()
@@ -121,6 +122,7 @@ function RemoteBrowserPage() {
 
   return <main className="page feature-page browser-page">
     <section className="browser-toolbar panel">
+      <TorToggle key={sessionId||'browser'} projectId={projectId} scope={sessionId?`browser:${sessionId}`:'browser'} label={sessionId?'this browser tab':'new browser tabs'}/>
       <select value={sessionId} onChange={event => { setSessionId(event.target.value); const session = sessions.data?.find(item => item.id === event.target.value); if (session) setUrl(session.url) }}>
         <option value="">Select a session</option>
         {sessions.data?.map(session => <option value={session.id} key={session.id}>{session.title || 'New tab'} · {session.id.slice(0, 8)}</option>)}

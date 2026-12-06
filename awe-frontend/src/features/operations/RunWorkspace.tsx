@@ -23,7 +23,7 @@ export function RunWorkspace() {
   const visible = items.filter(item => (filter === 'all' || (filter === 'active' ? activeRunStatuses.has(item.status) : item.status === filter)) && `${nameFor(item)} ${item.kind} ${item.id} ${item.message || ''}`.toLowerCase().includes(search.toLowerCase()))
 
   return <main className="page feature-page run-workspace">
-    <header className="panel run-workspace-header"><div><b>Tool runs</b><span>Execution history, output, and evidence</span></div><OptionsMenu label="Run options"><Link to={`/projects/${projectId}/network/transforms`}>Transforms & tools</Link><Link to={`/projects/${projectId}/terminal/sessions`}>Interactive sessions</Link></OptionsMenu></header>
+    <header className="panel run-workspace-header"><div><b>Tool runs</b><span>Execution history, output, and evidence</span></div><OptionsMenu label="Run options"><Link to={`/projects/${projectId}/transforms`}>Transforms & tools</Link><Link to={`/projects/${projectId}/terminal/sessions`}>Interactive sessions</Link></OptionsMenu></header>
     <nav className="run-summary" aria-label="Filter tool runs">{(['all', 'active', 'completed', 'failed'] as const).map(value => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}><span>{value === 'all' ? 'All runs' : value}</span><b>{counts[value]}</b></button>)}</nav>
     {runs.isError && <p className="error" role="alert">{runs.error.message}</p>}
     <section className="runtime-workbench">
@@ -38,7 +38,7 @@ export function RunWorkspace() {
           </Link>) : <div className="run-list-message"><b>{items.length ? 'No matching runs' : 'No runs yet'}</b><p>{items.length ? 'Try another search or status filter.' : 'Run a transform or register a PoC to start recording output.'}</p>{(search || filter !== 'all') && <button className="subtle" onClick={() => { setSearch(''); setFilter('all') }}>Clear filters</button>}</div>}
         </nav>
       </aside>
-      {runId ? <RunDetail key={`${projectId}:${runId}`} projectId={projectId} runId={runId} nameFor={nameFor} /> : <article className="panel runtime-detail run-selection-empty"><div className="runtime-empty"><span className="run-empty-glyph" aria-hidden="true">▤</span><b>{items.length ? 'Your output, in one place' : 'Ready for your first run'}</b><p>{items.length ? 'Choose a run from history to review its transcript, files, sessions, and evidence.' : 'Start a transform or build a PoC. Its execution history and outputs will appear here.'}</p><Link className="button-link" to={`/projects/${projectId}/network/transforms`}>Open transforms</Link></div></article>}
+      {runId ? <RunDetail key={`${projectId}:${runId}`} projectId={projectId} runId={runId} nameFor={nameFor} /> : <article className="panel runtime-detail run-selection-empty"><div className="runtime-empty"><span className="run-empty-glyph" aria-hidden="true">▤</span><b>{items.length ? 'Your output, in one place' : 'Ready for your first run'}</b><p>{items.length ? 'Choose a run from history to review its transcript, files, sessions, and evidence.' : 'Start a transform or build a PoC. Its execution history and outputs will appear here.'}</p><Link className="button-link" to={`/projects/${projectId}/transforms`}>Open transforms</Link></div></article>}
     </section>
   </main>
 }

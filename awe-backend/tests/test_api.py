@@ -8,8 +8,7 @@ from bson import ObjectId
 from awe_backend.api import (
     get_docker_service,
     get_intruder_service,
-    get_job_manager,
-    get_pipeline_catalog,
+    get_docker_operation_manager,
     get_project_store,
     get_repository_factory,
     get_replay_service,
@@ -20,57 +19,8 @@ from awe_backend.api import (
 from awe_backend.main import create_app
 from awe_backend.config import Settings
 from awe_backend.projects import ProjectStore
-from awe_backend.schemas import DockerContainer, IntruderResult, PipelineJob, PipelineStep, PipelineTemplate, RepeaterResponse
+from awe_backend.schemas import DockerContainer, IntruderResult, RepeaterResponse
 from awe_backend.vault import VaultService
-
-
-class FakePipelineCatalog:
-    def list(self):
-        return [
-            PipelineTemplate(
-                key="quick",
-                name="Quick scan",
-                description="A test pipeline",
-                category="quick",
-                steps=[
-                    PipelineStep(
-                        tool_key="example",
-                        stage=0,
-                        condition="always",
-                        input_category=None,
-                    )
-                ],
-            )
-        ]
-
-
-class FakeJobManager:
-    def __init__(self):
-        self.jobs = {}
-        self.last_start = {}
-
-    def start(self, project_id, pipeline_key, **kwargs):
-        self.last_start = {"project_id": project_id, "pipeline_key": pipeline_key, **kwargs}
-        job = PipelineJob(
-            id="job-1",
-            project_id=project_id,
-            pipeline_key=pipeline_key,
-            status="queued",
-            created_at=datetime.now(timezone.utc),
-        )
-        self.jobs[job.id] = job
-        return job
-
-    def get(self, job_id):
-        return self.jobs[job_id]
-
-    def list_for_project(self, project_id):
-        return [job for job in self.jobs.values() if job.project_id == project_id]
-
-    def stop(self, job_id):
-        job = self.jobs[job_id]
-        job.status = "stopping"
-        return job
 
 
 class FakeRepository:
@@ -160,7 +110,7 @@ class FakeWebSocketDatabase:
 
 
 class FakeReplayService:
-    async def send(self, request):
+    async def send(self, request, **_kwargs):
         return RepeaterResponse(status_code=200, reason="OK", headers={"content-type": "text/plain"}, body=f"echo:{request.method}", elapsed_ms=4)
 
 
@@ -202,9 +152,8 @@ class FakeProxyControl:
 def test_health_and_project_endpoints(tmp_path: Path, monkeypatch):
     app = create_app(Settings(auth_enabled=False, workspace_dir=tmp_path))
     app.dependency_overrides[get_project_store] = lambda: ProjectStore(tmp_path)
-    app.dependency_overrides[get_pipeline_catalog] = FakePipelineCatalog
-    fake_jobs = FakeJobManager()
-    app.dependency_overrides[get_job_manager] = lambda: fake_jobs
+    from awe_backend.docker_operations import DockerOperationManager
+    app.dependency_overrides[get_docker_operation_manager] = DockerOperationManager
     app.dependency_overrides[get_repository_factory] = FakeRepositoryFactory
     app.dependency_overrides[get_replay_service] = FakeReplayService
     fake_docker = FakeDockerService()
@@ -221,8 +170,7 @@ def test_health_and_project_endpoints(tmp_path: Path, monkeypatch):
         assert health.json()["status"] == "ok"
 
         pipelines = client.get("/api/v1/pipelines")
-        assert pipelines.status_code == 200
-        assert pipelines.json()[0]["key"] == "quick"
+        assert pipelines.status_code == 404
 
         created = client.post(
             "/api/v1/projects",
@@ -246,6 +194,7 @@ def test_health_and_project_endpoints(tmp_path: Path, monkeypatch):
             "default_concurrency": 8,
             "proxy_port": 9090,
             "upstream_proxy": "http://127.0.0.1:8080",
+            "browser_user_agent": None,
         }
         saved_settings = client.put(
             f"/api/v1/projects/{project['id']}/settings", json=settings_payload
@@ -325,30 +274,16 @@ def test_health_and_project_endpoints(tmp_path: Path, monkeypatch):
         assert saved_scope.status_code == 200
         assert saved_scope.json() == scope
 
-        started = client.post(
-            f"/api/v1/projects/{project['id']}/pipeline-runs",
-            json={"pipeline_key": "quick", "params": {}},
-        )
-        assert started.status_code == 202
-        assert started.json()["status"] == "queued"
-
-        with client.websocket_connect(
-            f"/api/v1/projects/{project['id']}/pipeline-runs/job-1/events"
-        ) as websocket:
-            update = websocket.receive_json()
-            assert update["job"]["id"] == "job-1"
-
-        runs = client.get(f"/api/v1/projects/{project['id']}/pipeline-runs")
-        assert len(runs.json()) == 1
-
-        cancelled = client.post(
-            f"/api/v1/projects/{project['id']}/pipeline-runs/job-1/cancel"
-        )
-        assert cancelled.json()["status"] == "stopping"
+        retired = client.post(f"/api/v1/projects/{project['id']}/pipeline-runs", json={"pipeline_key": "quick"})
+        assert retired.status_code == 404
+        assert client.get(f"/api/v1/projects/{project['id']}/pipeline-runs").status_code == 404
 
         sessions = client.get(f"/api/v1/projects/{project['id']}/sessions")
         assert sessions.status_code == 200
         assert sessions.json()[0]["id"] == "session-1"
+        assert sessions.json()[0]["name"] == "Quick"
+        assert sessions.json()[0]["source_key"] == "quick"
+        assert "pipeline_name" not in sessions.json()[0]
 
         results = client.get(
             f"/api/v1/projects/{project['id']}/sessions/session-1/results?category=http"
@@ -380,10 +315,6 @@ def test_health_and_project_endpoints(tmp_path: Path, monkeypatch):
         assert tool_runs.status_code == 200
         assert tool_runs.json()[0]["error_msg"] == "exit 1"
         assert tool_runs.json()[1]["started_at"] == ""
-
-        targeted = client.post(f"/api/v1/projects/{project['id']}/pipeline-runs", json={"pipeline_key":"quick","session_id":"session-1","tool_keys":["example"]})
-        assert targeted.status_code == 202
-        assert fake_jobs.last_start["tool_keys"] == ["example"]
 
         traffic = client.get(f"/api/v1/projects/{project['id']}/traffic")
         assert traffic.status_code == 200

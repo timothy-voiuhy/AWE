@@ -16,7 +16,27 @@ manage shared containers, images, and custom tool definitions. These controls wo
 without an open project. In **Launch tool**, choose the project that will own its
 output and graph results; project tool-run history remains in its workspace.
 
-Use **Network → Transforms** to run graph actions, chain tools, and manage reusable Docker tools. Switch to **Tools** to inspect registered tools. The shared three-dot menu contains custom tool creation, PoC registration, composite transforms, and run history.
+Use **Transforms** in the project navigation to run graph actions, chain tools, and manage reusable Docker tools. Switch to **Tools** to inspect registered tools. The shared three-dot menu contains custom tool creation, PoC registration, composite transforms, and run history.
+
+## Execution and existing history
+
+Transforms is the project automation workspace for individual graph actions and
+composite transforms. The standalone Pipeline module, templates, runner, and
+execution APIs have been removed. Existing `/pipeline` and `/network/transforms`
+bookmarks redirect to `/transforms`; transform catalog filters are retained.
+
+Historical scan sessions and their results remain available in **Results**. No
+stored results or sessions are deleted. Session APIs now expose `source_key` and
+`name`; older MongoDB `pipeline_key` and `pipeline_name` fields are read through
+compatibility aliases. Historical logs remain readable through the session
+`tool-runs` API. Old pipeline sessions cannot be resumed or rerun; define the
+required steps as a composite transform for new work.
+
+Dashboard active-run counts, backup checks, and desktop exit checks use the shared
+transform execution system. The AI assistant no longer offers pipeline execution;
+saved approvals for removed execution actions are rejected with guidance to use
+Transforms. Restart AWE Desktop after upgrading to reload its backend and exit
+checks.
 
 ## The Objects
 
@@ -170,14 +190,14 @@ This means passive enumeration can collect broadly, but the graph receives only 
 
 Use **Docker Manager** when you need broad Docker image and custom tool management.
 
-Use the **Tools** catalog and the custom tool dialog on **Network → Transforms** to make a tool graph-capable:
+Use the **Tools** catalog and the custom tool dialog on **Transforms** to make a tool graph-capable:
 
 - defining input/output entity types,
 - defining relationships,
 - setting execution mode,
 - creating a parser that returns graph-ready results.
 
-Use **Network Transforms** when you are focused on graph behavior:
+Use **Transforms** when you are focused on graph behavior:
 
 - running a normal transform,
 - creating a composite transform,

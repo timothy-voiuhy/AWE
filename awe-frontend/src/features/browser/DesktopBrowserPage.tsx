@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { browserRequest, desktop, type DesktopTab } from '../../api/desktop'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { BrowserExtensions } from './BrowserExtensions'
+import { useAppSettings } from '../settings/preferences'
+import { TorToggle } from '../settings/TorToggle'
 
 export function DesktopBrowserPage() {
   const { projectId = '' } = useParams()
+  const preferences = useAppSettings()
   const [params] = useSearchParams()
   const [tabs, setTabs] = useState<DesktopTab[]>([])
   const [active, setActive] = useState(params.get('session') || '')
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
-  const [context, setContext] = useState('default')
+  const [context, setContext] = useState(preferences.browser.defaultSession)
   const [download, setDownload] = useState('')
   const [zoom, setZoom] = useState(0)
   const [find, setFind] = useState('')
@@ -22,7 +25,9 @@ export function DesktopBrowserPage() {
   const focusNewTab = useRef('')
   const activeTab = useRef(active)
   activeTab.current = active
+  useEffect(() => setContext(preferences.browser.defaultSession), [preferences.browser.defaultSession])
   const tab = tabs.find(row => row.id === active)
+  useEffect(() => setZoom(tab?.zoomOffset || 0), [tab?.id, tab?.zoomOffset])
   const currentContext = tab?.context || 'default'
   async function refresh() { const rows = await browserRequest<DesktopTab[]>('list', { project: projectId }); setTabs(rows); setActive(current => rows.some(t => t.id === current) ? current : rows.find(t => t.active)?.id || rows[0]?.id || '') }
   async function execute(operation: string, values = {}) { try { setError(''); await browserRequest(operation, { project: projectId, id: active, ...values }); await refresh() } catch (e) { setError((e as Error).message) } }
@@ -108,6 +113,7 @@ export function DesktopBrowserPage() {
   function action(action: string, value?: string | number) { void execute('action', { action, value }) }
   return <main className="page feature-page browser-page desktop-browser-page">
     <section ref={controls} className="panel desktop-browser-controls" aria-label="Browser controls">
+      <TorToggle key={active||'browser'} projectId={projectId} scope={active?`browser:${active}`:'browser'} label={active?'this browser tab':'new browser tabs'} actualMode={tab?.routing_mode} onApplied={async()=>{if(active)await browserRequest('refresh-routing',{project:projectId,id:active});await refresh()}}/>
       <button className="desktop-browser-icon" aria-label="Back" title="Back" disabled={!tab?.can_go_back} onClick={() => action('back')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14" /></svg></button>
       <button className="desktop-browser-icon" aria-label="Forward" title="Forward" disabled={!tab?.can_go_forward} onClick={() => action('forward')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5 7 7-7 7M5 12h14" /></svg></button>
       <button className="desktop-browser-icon" aria-label={tab?.loading ? 'Stop' : 'Reload'} title={tab?.loading ? 'Stop' : 'Reload'} disabled={!tab} onClick={() => action(tab?.loading ? 'stop' : 'reload')}><svg viewBox="0 0 24 24" aria-hidden="true">{tab?.loading ? <path d="M6 6h12v12H6z" /> : <path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7" />}</svg></button>
@@ -118,8 +124,10 @@ export function DesktopBrowserPage() {
       <form onSubmit={navigate}><input aria-label="Browser address" placeholder="Enter website address" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={url} onChange={e => setUrl(e.target.value)} onFocus={e => e.currentTarget.select()} disabled={!tab}/></form>
       <button type="button" className="desktop-browser-icon" aria-label="Open new tab" title="New tab" onClick={() => void create()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
       <button type="button" className="desktop-browser-icon" aria-label="Close current tab" title="Close tab" disabled={!tab} onClick={() => void execute('close')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
-      <BrowserExtensions projectId={projectId} tabId={active} open={extensionsOpen} onClose={() => setExtensionsOpen(false)} />
+      <BrowserExtensions projectId={projectId} tabId={tab?.id || ''} open={extensionsOpen} onClose={() => setExtensionsOpen(false)} />
       <OptionsMenu label="Browser options">
+        <Link to={`/projects/${projectId}/settings#browser-settings`}>Project browser preferences</Link>
+        <Link to="/settings/browser">App browser preferences</Link>
         {tab && <div className="desktop-browser-current-session"><span>Current site session</span><strong>{currentContext}</strong></div>}
         <button disabled={!tab} onClick={() => action('storage')}>Session storage</button>
         <button disabled={!tab} onClick={() => setExtensionsOpen(true)}>Extensions</button>
@@ -137,7 +145,6 @@ export function DesktopBrowserPage() {
     </section>
     {(error || tab?.error) && <p className="error" role="alert">{error || tab?.error}</p>}
     {download && <p role="status">Download: {download}</p>}
-    {tab?.in_scope === false && <p className="muted">Outside project scope</p>}
     {active ? <div ref={host} className="desktop-browser-view" aria-label="Native browser content">{snapshot?.id === active && <img className="desktop-browser-preview" src={snapshot.src} alt="" aria-hidden="true" />}</div> : <div className="panel empty"><button onClick={() => void create()}>Open a browser tab</button></div>}
   </main>
 }

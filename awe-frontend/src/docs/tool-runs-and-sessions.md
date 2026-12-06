@@ -11,7 +11,7 @@ confirmed finding: add your interpretation when promoting output into evidence.
 
 ## Create a tool or PoC
 
-From Network → Transforms, open the three-dot menu. Create a custom tool to use an
+From Transforms, open the three-dot menu. Create a custom tool to use an
 existing Docker image, or choose Register PoC to build a source archive or public
 HTTPS Git repository. Git references resolve to a saved commit; archive sources
 retain their SHA-256 checksum. Archives must contain regular files at the source

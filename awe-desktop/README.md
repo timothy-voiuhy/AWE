@@ -97,7 +97,8 @@ removing the original download does not break restoration.
 
 Enabled extensions load again when the session opens after restarting AWE.
 Pinned extension actions appear in the browser toolbar; click one to open its
-popup or invoke its action on the active tab. The manager also provides options,
+popup or invoke its action on the active tab. Click outside a popup or press
+Escape to dismiss it. The manager also provides options,
 pin/unpin, enable/disable, reload, and removal. Reload an already-open site after
 installing or enabling an extension so its content scripts can run. Installed
 extensions and their data stay separate across projects and named sessions.
@@ -111,7 +112,18 @@ unsupported APIs can still fail. Chrome Web Store downloads require internet
 access. Reloading an extension reloads the managed copy; to install a newer local
 build or store package, remove the old copy and install the new one.
 
+Electron may log unknown `cookies` or `downloads` permissions even though AWE's
+adapters provide these APIs. A Manifest V3 extension containing both background
+scripts and a service worker also produces a warning about the legacy scripts;
+its service worker is used. These warnings alone do not indicate installation
+failure. Extension runtime errors are separate and can still affect detection
+or other features. Large unpacked extensions copy asynchronously so the manager
+stays responsive during installation.
+
 Browser traffic goes through the AWE interception proxy, retaining project attribution.
+The browser can visit any HTTP or HTTPS site, including sites outside project
+scope. Visiting a site does not add it to scope. Scope filters and the scope checks in other tools continue
+to use the project's saved rules. Proxy capture and interception rules still apply.
 Target content has no preload bridge or Node.js access. App login, CSRF, and a
 per-launch capability protect the local services. Proxy CA trust is scoped to
 browser profiles; operating-system trust settings are not changed.
@@ -127,6 +139,8 @@ node awe-desktop/tests/development-smoke.cjs
 npm run test:extensions --prefix awe-desktop
 # Also download and exercise the official Wappalyzer store package:
 AWE_TEST_WEB_STORE=1 npm run test:extensions --prefix awe-desktop
+# Exercise a previously downloaded Wappalyzer package without a store download:
+AWE_TEST_WAPPALYZER_PATH=/path/to/wappalyzer npm run test:extensions --prefix awe-desktop
 ```
 
 The smoke test uses an isolated temporary workspace and a local page fixture,
@@ -174,3 +188,5 @@ Deferred TODOs:
 - Validate Windows/macOS and ARM64 runtime behavior on their native runners.
 
 Upgrade manually by replacing application binaries while keeping workspace data.
+
+The Application Crawler uses a separate guarded Chromium runtime. `npm run runtime:prepare` installs Playwright Chromium into `runtime/browsers`; packaged backend launches use that directory. Source development can use system Chromium or a Playwright installation in the backend Python environment. See [crawler documentation](../awe-frontend/src/docs/crawler.md) for authentication recording and crawl controls.

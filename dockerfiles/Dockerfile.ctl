@@ -1,4 +1,5 @@
 FROM golang:1.25-alpine AS builder
+ENV GOTOOLCHAIN=auto
 RUN go install github.com/az7even/ctl@latest 2>/dev/null || \
     go install github.com/imthaghost/ctl@latest 2>/dev/null || true
 # Fallback: use subfinder which supports CTL internally

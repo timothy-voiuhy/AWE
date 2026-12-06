@@ -53,48 +53,10 @@ export interface MethodologyVulnerability { id:string; name:string; description_
 export interface MethodologyCategory { id:string; name:string; accent:string; icon:string; vulnerabilities:MethodologyVulnerability[] }
 export interface MethodologyDetail extends MethodologyVulnerability { category_id:string; category_name:string; description:string }
 
-export interface PipelineTemplate {
-  key: string
-  name: string
-  description: string
-  category: string
-  steps: Array<{
-    tool_key: string
-    stage: number
-    condition: string
-    input_category: string | null
-    extra_params: Record<string, unknown>
-  }>
-}
-
-export type PipelineJobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'stopping' | 'stopped'
-
-export interface PipelineEvent {
-  sequence: number
-  type: string
-  timestamp: string
-  data: Record<string, unknown>
-}
-
-export interface PipelineJob {
-  id: string
-  project_id: string
-  pipeline_key: string
-  status: PipelineJobStatus
-  created_at: string
-  started_at: string | null
-  completed_at: string | null
-  session_id: string
-  progress_completed: number
-  progress_total: number
-  message: string
-  events: PipelineEvent[]
-}
-
 export interface ScanSession {
   id: string
-  pipeline_key: string
-  pipeline_name: string
+  source_key: string
+  name: string
   target: string
   status: string
   started_at: string
@@ -104,7 +66,7 @@ export interface ScanSession {
   out_of_scope: string[]
 }
 
-export interface PipelineToolRun { id:string;session_id:string;tool_key:string;display_name:string;stage:number;status:string;started_at:string;completed_at:string|null;result_count:number;error_msg:string|null;log_lines:string[] }
+export interface SessionToolRun { id:string;session_id:string;tool_key:string;display_name:string;stage:number;status:string;started_at:string;completed_at:string|null;result_count:number;error_msg:string|null;log_lines:string[] }
 
 export interface StoredResult {
   id: string
@@ -172,8 +134,17 @@ export type EvidenceKind = 'tool_output'|'http'|'screenshot'|'note'|'finding'|'f
 export interface EvidenceInput { investigation_id?:string; title:string; summary:string; kind:EvidenceKind; source_type:string; source_id:string; entity_ids:string[]; relationship_ids:string[]; tags:string[]; data:Record<string,unknown> }
 export interface EvidenceRecord extends EvidenceInput { id:string; project_id:string; created_at:string }
 
-export interface RepeaterResponse { status_code: number; reason: string; headers: Record<string, string>; body: string; elapsed_ms: number; body_truncated: boolean }
-export interface ProjectSettings { default_threads:number;default_rate_limit:number;default_concurrency:number;proxy_port:number;upstream_proxy:string }
+export interface RepeaterRequestMessage { method: string; url: string; headers: Record<string,string>; body: string }
+export interface RepeaterCookie { name:string;value:string|null;domain:string;path:string;secure:boolean;expires:number|null;domain_specified:boolean;domain_initial_dot:boolean;path_specified:boolean }
+export interface RepeaterRequestPayload extends RepeaterRequestMessage { timeout_seconds?:number;follow_redirects?:boolean;max_redirects?:number;cookies?:RepeaterCookie[];visited_requests?:string[] }
+export interface RepeaterResponseMessage { status_code:number;reason:string;headers:Record<string,string>;body:string;elapsed_ms:number;body_truncated:boolean }
+export interface RepeaterExchange extends RepeaterResponseMessage { request:RepeaterRequestMessage }
+export type RepeaterRedirectStatus = 'none'|'pending'|'followed'|'dropped'|'blocked'|'limit'|'loop'|'invalid'|'error'
+export interface RepeaterResponse extends RepeaterResponseMessage { url?:string;request?:RepeaterRequestMessage|null;request_elapsed_ms?:number;history?:RepeaterExchange[];redirect_request?:RepeaterRequestPayload|null;redirect_url?:string;redirect_status?:RepeaterRedirectStatus;redirect_message?:string }
+export interface ProjectSettings { default_threads:number;default_rate_limit:number;default_concurrency:number;proxy_port:number;upstream_proxy:string;browser_user_agent?:string|null }
+export interface TrafficRoute { mode: 'direct'|'tor'; state: 'ready'|'switching'|'blocked'; message: string }
+export interface RoutingPreferences { mode:'direct'|'tor'; state:'ready'|'switching'|'blocked'; scopes:Record<string,'direct'|'tor'>; scope_states:Record<string,string>; gateway_state:string; message:string }
+export const routingHeaders = (scope?:string) => scope ? {'X-AWE-Routing-Scope':scope} : undefined
 export interface ProxyInfo { host:string;port:number;certificate_url:string;scheme:string;username:string;password_configured:boolean }
 export interface DockerContainer { id:string;name:string;image:string;status:string;created:string;is_service:boolean }
 export interface DockerImage { id:string;tags:string[];size_mb:number }
@@ -282,17 +253,8 @@ export const api = {
   listMethodology: (projectId:string) => request<MethodologyCategory[]>(`/projects/${projectId}/methodology`),
   getMethodologyDetail: (projectId:string, vulnId:string) => request<MethodologyDetail>(`/projects/${projectId}/methodology/${encodeURIComponent(vulnId)}`),
   updateMethodology: (projectId:string, vulnId:string, data:{status:MethodologyStatus;notes:string}) => request<MethodologyDetail>(`/projects/${projectId}/methodology/${encodeURIComponent(vulnId)}`,{method:'PUT',body:JSON.stringify(data)}),
-  listPipelines: () => request<PipelineTemplate[]>('/pipelines'),
-  listPipelineRuns: (projectId: string) => request<PipelineJob[]>(`/projects/${projectId}/pipeline-runs`),
-  startPipelineRun: (projectId: string, pipelineKey: string, options: { session_id?: string; tool_keys?: string[]; params?: Record<string, unknown>; approved?: boolean } = {}) =>
-    request<PipelineJob>(`/projects/${projectId}/pipeline-runs`, {
-      method: 'POST',
-      body: JSON.stringify({ pipeline_key: pipelineKey, params: {}, ...options }),
-    }),
-  cancelPipelineRun: (projectId: string, jobId: string) =>
-    request<PipelineJob>(`/projects/${projectId}/pipeline-runs/${jobId}/cancel`, { method: 'POST' }),
   listSessions: (projectId: string) => request<ScanSession[]>(`/projects/${projectId}/sessions`),
-  listSessionToolRuns: (projectId:string,sessionId:string)=>request<PipelineToolRun[]>(`/projects/${projectId}/sessions/${sessionId}/tool-runs`),
+  listSessionToolRuns: (projectId:string,sessionId:string)=>request<SessionToolRun[]>(`/projects/${projectId}/sessions/${sessionId}/tool-runs`),
   deleteSession: (projectId:string,sessionId:string)=>request<void>(`/projects/${projectId}/sessions/${sessionId}`,{method:'DELETE'}),
   listProjectResults: (projectId: string) => request<StoredResult[]>(`/projects/${projectId}/results`),
   setResultReviewed: (projectId:string,data:{category:string;result_key:string;reviewed:boolean}) => request<{category:string;result_key:string;reviewed:boolean}>(`/projects/${projectId}/results/reviewed`,{method:'PUT',body:JSON.stringify(data)}),
@@ -341,9 +303,13 @@ export const api = {
   deleteTraffic: (projectId:string,trafficId:string)=>request<void>(`/projects/${projectId}/traffic/${trafficId}`,{method:'DELETE'}),
   deleteTrafficSubtree:(projectId:string,host:string,pathPrefix='')=>request<void>(`/projects/${projectId}/traffic?host=${encodeURIComponent(host)}&path_prefix=${encodeURIComponent(pathPrefix)}`,{method:'DELETE'}),
   syncTrafficResults:(projectId:string)=>request<{session_id:string;written_by_category:Record<string,number>;extracted_counts:Record<string,number>}>(`/projects/${projectId}/traffic/sync-results`,{method:'POST'}),
-  sendRepeater: (projectId: string, payload: { method: string; url: string; headers: Record<string, string>; body: string }) => request<RepeaterResponse>(`/projects/${projectId}/repeater/send`, { method: 'POST', body: JSON.stringify(payload) }),
+  sendRepeater: (projectId: string, payload: RepeaterRequestPayload, scope?:string) => request<RepeaterResponse>(`/projects/${projectId}/repeater/send`, { method: 'POST', body: JSON.stringify(payload), headers:routingHeaders(scope) }),
   getSettings:(id:string)=>request<ProjectSettings>(`/projects/${id}/settings`),
-  saveSettings:(id:string,data:ProjectSettings)=>request<ProjectSettings>(`/projects/${id}/settings`,{method:'PUT',body:JSON.stringify(data)}),
+  getRouting:(id:string,scope?:string)=>request<TrafficRoute>(`/projects/${id}/routing${scope?'?scope='+encodeURIComponent(scope):''}`),
+  getRoutingPreferences:(id:string)=>request<RoutingPreferences>(`/projects/${id}/routing/preferences`),
+  forgetTabRouting:(id:string,scope:string)=>request<void>(`/projects/${id}/routing?scope=${encodeURIComponent(scope)}`,{method:'DELETE'}),
+  setRouting:(id:string,mode:'direct'|'tor'|'inherit',scope?:string)=>request<TrafficRoute>(`/projects/${id}/routing${scope?'?scope='+encodeURIComponent(scope):''}`,{method:'PUT',body:JSON.stringify({mode})}),
+  saveSettings:(id:string,data:Partial<ProjectSettings>)=>request<ProjectSettings>(`/projects/${id}/settings`,{method:'PUT',body:JSON.stringify(data)}),
   listContainers:()=>request<DockerContainer[]>('/docker/containers'),
   stopContainer:(id:string)=>request<void>(`/docker/containers/${id}/stop`,{method:'POST'}),
   startContainer:(id:string)=>request<void>(`/docker/containers/${id}/start`,{method:'POST'}),
@@ -382,7 +348,7 @@ export const api = {
   uploadVaultFile:async(category:string,file:File)=>{const data=new FormData();data.append('upload',file);return request<VaultItemRecord>(`/vault/categories/${category}/files`,{method:'POST',body:data})},
   updateVaultItem:(id:string,data:{type:'link'|'note';title?:string;url?:string;text?:string;lang?:string})=>request<VaultItemRecord>(`/vault/items/${id}`,{method:'PATCH',body:JSON.stringify(data)}),
   deleteVaultItem:(id:string)=>request<void>(`/vault/items/${id}`,{method:'DELETE'}),
-  scanJwt:(data:{token:string;url?:string;cookie?:string;header?:string;mode?:string})=>request<JwtScanResult>('/jwt/scan',{method:'POST',body:JSON.stringify(data)}),
+  scanJwt:(data:{token:string;url?:string;cookie?:string;header?:string;mode?:string},projectId?:string)=>request<JwtScanResult>(projectId?`/projects/${projectId}/jwt/scan`:'/jwt/scan',{method:'POST',body:JSON.stringify(data)}),
   runIntruder:async(id:string,data:{method:string;url:string;headers:Record<string,string>;body:string;payloads:string[];payload_sets?:string[][];attack_mode?:string;placeholder:string;concurrency?:number;timeout_seconds?:number;follow_redirects?:boolean})=>{let job=await request<IntruderJob>(`/projects/${id}/intruder/jobs`,{method:'POST',body:JSON.stringify(data)});while(['queued','running','cancelling'].includes(job.status)){await new Promise(resolve=>setTimeout(resolve,350));job=await request<IntruderJob>(`/projects/${id}/intruder/jobs/${job.id}`)}if(job.status==='failed')throw new Error(job.error||'Intruder job failed');return job.results},
   startIntruderJob:(id:string,data:{method:string;url:string;headers:Record<string,string>;body:string;payloads:string[];payload_sets?:string[][];attack_mode?:string;placeholder:string;concurrency?:number;timeout_seconds?:number;follow_redirects?:boolean})=>request<IntruderJob>(`/projects/${id}/intruder/jobs`,{method:'POST',body:JSON.stringify(data)}),
   listIntruderJobs:(id:string)=>request<IntruderJob[]>(`/projects/${id}/intruder/jobs`),

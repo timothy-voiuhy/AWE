@@ -1,4 +1,6 @@
 """Authenticated, global proxy operations. IPC calls run in FastAPI's threadpool."""
+import re
+
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -70,6 +72,31 @@ def activity(limit: int = Query(200, ge=1, le=500), project_id: str = Query("", 
     try:
         docs = factory.traffic().find(query, projection).sort("timestamp", -1).limit(limit)
         return [{**_traffic_summary(doc).model_dump(), "project_id": doc.get("project_id")} for doc in docs]
+    except PyMongoError as exc:
+        raise HTTPException(503, "Captured traffic database is unavailable") from exc
+
+
+@router.get("/activity/page")
+def activity_page(project_id: str = Query("", max_length=200), search: str = Query("", max_length=200),
+                  before: str = Query("", max_length=24),
+                  factory: LegacyRepositoryFactory = Depends(get_repository_factory)) -> dict:
+    query = {"project_id": None if project_id == "unassigned" else project_id} if project_id else {}
+    if before:
+        if not ObjectId.is_valid(before):
+            raise HTTPException(400, "Invalid capture cursor")
+        query["_id"] = {"$lt": ObjectId(before)}
+    if search.strip():
+        match = {"$regex": re.escape(search.strip()), "$options": "i"}
+        query["$or"] = [{field: match} for field in ("method", "host", "path", "request.url", "tool_source")]
+        if re.fullmatch(r"[0-9]{1,3}", search.strip()):
+            query["$or"].append({"status_code": int(search.strip())})
+    projection = {"request.body": 0, "request.headers": 0, "response.body": 0, "response.headers": 0}
+    try:
+        # ObjectId order gives a stable cursor even while new captures arrive.
+        docs = list(factory.traffic().find(query, projection).sort("_id", -1).limit(21))
+        items = docs[:20]
+        return {"items": [{**_traffic_summary(doc).model_dump(), "project_id": doc.get("project_id")} for doc in items],
+                "next_cursor": str(items[-1]["_id"]) if len(docs) > 20 else None}
     except PyMongoError as exc:
         raise HTTPException(503, "Captured traffic database is unavailable") from exc
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { api, type EvidenceInput, type EvidenceKind, type EvidenceRecord } from '../../api/client'
@@ -41,10 +41,11 @@ function EvidenceCard({ record, selected, onSelect, onDelete }: { record: Eviden
 
 export function NetworkEvidencePage() {
   const { projectId = '' } = useParams()
+  const [linkParams] = useSearchParams()
   const qc = useQueryClient()
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('')
-  const [selectedId, setSelectedId] = useState('')
+  const [selectedId, setSelectedId] = useState(linkParams.get('evidence') || '')
   const [draft, setDraft] = useState<EvidenceInput>(emptyEvidence)
   const [tags, setTags] = useState('')
   const [entities, setEntities] = useState('')

@@ -1,5 +1,7 @@
 # AWE Backend
 
+Per-project Tor testing mode is documented in [Tor traffic routing](../awe-frontend/src/docs/tor-routing.md). It is optional, starts through project settings, and excludes image pulls and builds.
+
 The web API and application-service boundary for AWE.
 
 ## Source layout
@@ -102,3 +104,18 @@ endpoints use the application's existing authentication and CSRF protections.
 Control RPC runs in FastAPI's threadpool so Desktop's proxy and API can share an
 asyncio loop. Existing deployments must restart the proxy to enable the new
 control commands; the console reports an unavailable/outdated service clearly.
+
+### Transform execution
+
+Project automation runs through Transforms and composite transforms. The standalone
+Pipeline catalog, runner, and `/pipelines` and `/projects/{id}/pipeline-runs` APIs
+have been removed. Historical session listing, stored results, tool logs, and
+session deletion remain under the Results APIs. `ScanSession` responses expose
+`source_key` and `name`, accepting historical `pipeline_key` and `pipeline_name`
+fields when reading stored sessions. No existing result or session data is deleted.
+
+### Application crawler
+
+Project crawler APIs are under `/api/v1/projects/{project_id}/crawler`. They provide durable crawl runs, pause/resume/cancel, application states, discovery edges, captured requests, diagnostics, API imports, persona authentication, a visual login recorder, exports and comparisons. All crawler traffic requires AWE's managed proxy. Browser crawling uses system Chromium or `python -m playwright install chromium`; `AWE_CRAWLER_BROWSER_EXECUTABLE` overrides detection. Keep the AWE secret key when moving project journals. See [crawler operation, research and tested limits](../awe-frontend/src/docs/crawler.md).
+
+Crawls and login recorders execute in supervised Python subprocesses, with results saved incrementally and available through the existing API while they run. Defaults allow two active workers at lower priority and restrict their process trees to one background CPU on Linux/Windows where affinity is supported. Configure `AWE_CRAWLER_MAX_WORKERS`, `AWE_CRAWLER_WORKER_CPU_CORES`, `AWE_CRAWLER_WORKER_NICE` and `AWE_CRAWLER_WORKER_SHUTDOWN_SECONDS` in the backend environment. `psutil` is included in the backend dependencies for process identity, resource policy and descendant cleanup. Restart the backend after upgrading. Worker loss preserves the journal and marks interrupted writes for explicit retry.

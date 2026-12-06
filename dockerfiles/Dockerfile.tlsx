@@ -1,5 +1,6 @@
 FROM golang:1.25-alpine AS builder
 
+ENV GOTOOLCHAIN=auto
 RUN go install github.com/projectdiscovery/tlsx/cmd/tlsx@latest
 
 FROM alpine:3.22

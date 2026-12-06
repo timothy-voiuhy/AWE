@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function fixture(page: Page) {
+async function fixture(page: Page, count = 1) {
   const settings = { paused: false, capture_enabled: true, capture_patterns: ['.'], intercept_enabled: false, intercept_patterns: [] as string[], log_level: 'INFO' }
-  const state = { settings, online: true, pending: [{ id: 'queued', method: 'POST', host: 'example.test', url: 'https://example.test/api', headers: [['content-type', 'application/json']], body_b64: btoa('{"original":true}') }], patches: [] as Record<string, unknown>[], project: '', detailLoads: 0, decisions: [] as Record<string, unknown>[] }
+  const state = { settings, online: true, pending: [{ id: 'queued', method: 'POST', host: 'example.test', url: 'https://example.test/api', headers: [['content-type', 'application/json']], body_b64: btoa('{"original":true}') }], patches: [] as Record<string, unknown>[], project: '', detailLoads: 0, pageRequests: [] as Array<{ project: string; search: string; before: string }>, decisions: [] as Record<string, unknown>[] }
   const status = () => ({ online: state.online, settings: state.online ? state.settings : null, error: state.online ? undefined : 'AWE proxy is unavailable', stats: { active_connections: 2, observed_requests: 8, captured_requests: 6 }, listener: { host: '127.0.0.1', port: 8199 }, started_at: 1796036400 })
   const row = { id: 'capture', project_id: 'test-project', host: 'example.test', path: '/api/long/path', method: 'GET', status_code: 200, timestamp: '2026-11-30T10:00:00Z', request: { method: 'GET', url: 'https://example.test/api/long/path' }, response: {} }
+  const captures = Array.from({ length: count }, (_, index) => count === 1 ? row : { ...row, id: `capture-${index}`, path: `/capture/${index + 1}`, request: { ...row.request, url: `https://example.test/capture/${index + 1}` } })
   await page.route('**/api/v1/**', route => {
     const url = new URL(route.request().url()), path = url.pathname.replace('/api/v1', '')
     const json = (body: unknown) => route.fulfill({ json: body })
@@ -22,6 +23,15 @@ async function fixture(page: Page) {
     }
     if (path === '/proxy/pending') return json(state.pending)
     if (path === '/proxy/pending/queued') { state.decisions.push(route.request().postDataJSON()); state.pending = []; return json({ resolved: true }) }
+    if (path === '/proxy/activity/page') {
+      state.project = url.searchParams.get('project_id') || ''
+      const search = url.searchParams.get('search') || '', before = url.searchParams.get('before') || ''
+      state.pageRequests.push({ project: state.project, search, before })
+      const matching = captures.filter(item => `${item.method} ${item.host}${item.path} ${item.status_code}`.toLowerCase().includes(search.toLowerCase()))
+      const start = before ? matching.findIndex(item => item.id === before) + 1 : 0
+      const items = matching.slice(start, start + 20)
+      return json({ items, next_cursor: matching.length > start + 20 ? items.at(-1)!.id : null })
+    }
     if (path === '/proxy/activity') { state.project = url.searchParams.get('project_id') || ''; return json([row]) }
     if (path === '/proxy/activity/capture') { state.detailLoads++; return json({ ...row, request: { ...row.request, headers: { authorization: 'Bearer fixture' }, body: '' }, response: { status_code: 200, reason: 'OK', headers: { 'content-type': 'application/json' }, body: '{"hello":"world"}' } }) }
     if (path === '/proxy/logs') return json({ session_id: 'fixture-run', cursor: 2, reset: false, truncated: false, entries: url.searchParams.get('after') === '0' ? [
@@ -78,8 +88,9 @@ test('activity filters projects, loads selected messages lazily and fills the vi
   await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('unassigned')
   await expect.poll(() => state.project).toBe('unassigned')
   await page.getByRole('button', { name: '/api/long/path', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Capture details', exact: true })).toBeVisible()
   await expect(page.getByLabel('Proxy response viewer')).toBeVisible()
-  await expect(page.locator('.proxy-inspector .cm-content').last()).toContainText('"hello": "world"')
+  await expect(page.locator('.proxy-capture-dialog .cm-content').last()).toContainText('"hello": "world"')
   expect(state.detailLoads).toBe(1)
   const layout = await page.locator('.proxy-page').evaluate(element => ({ bottom: element.getBoundingClientRect().bottom, height: window.innerHeight, documentWidth: document.documentElement.scrollWidth, width: window.innerWidth }))
   expect(Math.abs(layout.bottom - layout.height)).toBeLessThan(2)
@@ -112,4 +123,69 @@ test('runtime logs filter, pause, export and remain usable on narrow screens', a
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: '/tmp/awe-proxy-mobile.png', fullPage: true })
+})
+
+test('traffic pages contain at most twenty captures and filter changes return to page one', async ({ page }) => {
+  const state = await fixture(page, 45)
+  await page.goto('/proxy')
+  const rows = page.getByRole('table', { name: 'Proxy traffic', exact: true }).locator('tbody tr')
+  const next = page.getByRole('button', { name: 'Next traffic page', exact: true })
+  const prev = page.getByRole('button', { name: 'Previous traffic page', exact: true })
+  await expect(rows).toHaveCount(20)
+  await expect(prev).toBeDisabled()
+  expect(state.detailLoads).toBe(0)
+  await next.click()
+  await expect(rows).toHaveCount(20)
+  await expect(page.getByRole('button', { name: '/capture/21', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Traffic pages', exact: true })).toContainText('Page 2 · 21–40')
+  await next.click()
+  await expect(rows).toHaveCount(5)
+  await expect(next).toBeDisabled()
+  await expect(page.getByRole('button', { name: '/capture/41', exact: true })).toBeVisible()
+  await prev.click()
+  await expect(rows).toHaveCount(20)
+  await expect(page.getByRole('button', { name: '/capture/21', exact: true })).toBeVisible()
+  await page.getByPlaceholder('Host, path, method or status').fill('/capture/45')
+  await expect(rows).toHaveCount(1)
+  await expect(prev).toBeDisabled()
+  await expect(next).toBeDisabled()
+  await expect.poll(() => state.pageRequests.at(-1)?.before).toBe('')
+  await page.getByPlaceholder('Host, path, method or status').fill('no-matches')
+  await expect(rows).toHaveCount(0)
+  await expect(next).toBeDisabled()
+  await page.getByPlaceholder('Host, path, method or status').clear()
+  await expect(rows).toHaveCount(20)
+  await next.click()
+  await expect(page.getByRole('button', { name: '/capture/21', exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('test-project')
+  await expect(page.getByRole('button', { name: '/capture/1', exact: true })).toBeVisible()
+  await expect(prev).toBeDisabled()
+})
+
+test('capture dialog closes with Escape and backdrop, restores focus and fits narrow screens', async ({ page }) => {
+  await fixture(page)
+  await page.goto('/proxy')
+  const capture = page.getByRole('button', { name: '/api/long/path', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Capture details', exact: true })
+  await capture.click()
+  await expect(dialog.getByLabel('Proxy response viewer')).toBeVisible()
+  await dialog.getByLabel('Proxy response options', { exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Download raw message', exact: true })).toBeVisible()
+  await dialog.getByLabel('Proxy response options', { exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(capture).toBeFocused()
+  await capture.click()
+  await expect(dialog).toBeVisible()
+  await page.mouse.click(2, 2)
+  await expect(dialog).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await capture.click()
+  await expect(dialog.getByLabel('Proxy response viewer')).toBeVisible()
+  const bounds = await dialog.boundingBox()
+  expect(bounds!.x).toBeGreaterThanOrEqual(0)
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
+  await dialog.getByLabel('Proxy response viewer').scrollIntoViewIfNeeded()
+  await expect(dialog.getByLabel('Proxy response viewer')).toBeInViewport()
+  await page.screenshot({ path: '/tmp/awe-proxy-capture-dialog-mobile.png' })
 })

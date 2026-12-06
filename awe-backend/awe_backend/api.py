@@ -12,8 +12,6 @@ from .routes.dependencies import (
     get_docker_service,
     get_intruder_job_manager,
     get_intruder_service,
-    get_job_manager,
-    get_pipeline_catalog,
     get_project_store,
     get_proxy_control,
     get_replay_service,
@@ -25,7 +23,6 @@ from .routes.dependencies import (
 from .routes import authentication
 from .routes import projects
 from .routes import methodology
-from .routes import pipelines
 from .routes import results
 from .routes import reports
 from .routes import imports
@@ -50,7 +47,6 @@ router.include_router(system.router)
 router.include_router(authentication.router)
 router.include_router(projects.router)
 router.include_router(methodology.router)
-router.include_router(pipelines.router)
 router.include_router(results.router)
 router.include_router(reports.router)
 router.include_router(imports.router)
@@ -76,3 +72,14 @@ router.include_router(notebook.router)
 
 from .routes import proxy
 router.include_router(proxy.router)
+
+from .routes import models
+router.include_router(models.router)
+from .routes import docker_terminals
+router.include_router(docker_terminals.router)
+from .routes import routing
+router.include_router(routing.router)
+from .routes import websocket_live
+router.include_router(websocket_live.router)
+from .routes import crawler
+router.include_router(crawler.router)

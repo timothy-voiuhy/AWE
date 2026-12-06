@@ -2,6 +2,7 @@ FROM golang:1.25-alpine AS builder
 
 # The repository is now hosted at gitleaks/gitleaks, but the v8 module still
 # declares its historical Go module path.
+ENV GOTOOLCHAIN=auto
 RUN go install github.com/zricethezav/gitleaks/v8@latest
 
 FROM alpine:3.22

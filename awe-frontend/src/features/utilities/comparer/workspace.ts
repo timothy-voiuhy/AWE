@@ -1,3 +1,4 @@
+import { getSettings } from '../../settings/preferences'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { makeId, type InputFormat } from '../decoder/engine'
 import { defaultOptions, type CompareInput, type CompareOptions } from './engine'
@@ -5,7 +6,7 @@ export interface Comparison { id: string; name: string; left: CompareInput; righ
 export interface ComparerWorkspace { version: 1; activeId: string; comparisons: Comparison[] }
 const cache = new Map<string, ComparerWorkspace>(), statuses = new Map<string, string>()
 export const comparerKey = (projectId = '') => `awe-comparer:v1:${projectId || 'global'}`
-export const newComparison = (name = 'Comparison 1'): Comparison => ({ id: makeId(), name, left: { value: '', format: 'text', name: 'original.txt' }, right: { value: '', format: 'text', name: 'modified.txt' }, options: { ...defaultOptions }, view: 'split', changesOnly: true, wrap: true })
+export const newComparison = (name = 'Comparison 1'): Comparison => ({ id: makeId(), name, left: { value: '', format: 'text', name: 'original.txt' }, right: { value: '', format: 'text', name: 'modified.txt' }, options: { ...defaultOptions }, view: 'split', changesOnly: true, wrap: getSettings().editor.wrap })
 function fresh(): ComparerWorkspace { const pair = newComparison(); return { version: 1, activeId: pair.id, comparisons: [pair] } }
 export function validateComparerWorkspace(value: unknown): ComparerWorkspace {
   if (!value || typeof value !== 'object') throw Error('Invalid Comparer workspace.')

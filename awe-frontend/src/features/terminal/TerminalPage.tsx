@@ -1,3 +1,4 @@
+import { terminalOptions, useAppSettings } from '../settings/preferences'
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -7,6 +8,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { api } from '../../api/client'
 import { runtime } from '../../api/runtime'
+import { TorToggle } from '../settings/TorToggle'
 
 const rejectedKeyExtensions = new Set([
   '7z', 'avi', 'bmp', 'doc', 'docx', 'exe', 'gif', 'gz', 'jpeg', 'jpg', 'mov',
@@ -16,6 +18,7 @@ const rejectedKeyExtensions = new Set([
 
 export function TerminalPage() {
   const navigate = useNavigate()
+  const preferences = useAppSettings()
   const { projectId = '' } = useParams()
   const profiles = useQuery({ queryKey: ['terminal-profiles', projectId], queryFn: () => api.listTerminalProfiles(projectId) })
   const [index, setIndex] = useState(0)
@@ -90,7 +93,7 @@ export function TerminalPage() {
 
   useEffect(() => {
     if (!hostRef.current) return
-    const term = new Terminal({ cursorBlink: true, fontFamily: 'ui-monospace,monospace', fontSize: 13, theme: { background: '#0d0d15', foreground: '#cdd6f4', cursor: '#89b4fa' } })
+    const term = new Terminal(terminalOptions())
     const fit = new FitAddon()
     term.loadAddon(fit); term.open(hostRef.current); fit.fit(); termRef.current = term; fitRef.current = fit
     term.onData(data => send({ type: 'input', data }))
@@ -104,6 +107,8 @@ export function TerminalPage() {
     const frame = requestAnimationFrame(fitTerminal)
     return () => cancelAnimationFrame(frame)
   }, [connected])
+
+  useEffect(() => { if (termRef.current) { Object.assign(termRef.current.options, terminalOptions(preferences)); fitRef.current?.fit() } }, [preferences])
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -130,7 +135,7 @@ export function TerminalPage() {
     <Link className="button-link subtle" to={`/projects/${projectId}/terminal/sessions`}>Interactive sessions — consoles, SSH, and TCP</Link>
     {!connected && <>
     <section className="panel terminal-profile-picker">
-      <header><div><p className="eyebrow">Connections</p><h2>Saved profiles</h2></div><div className="terminal-profile-header-actions"><span>{profiles.data?.length || 0} saved</span><span className="live-dot">Disconnected</span><OptionsMenu label="Terminal options"><Link to={`/projects/${projectId}/terminal/config`}>Manage profiles</Link></OptionsMenu></div></header>
+      <header><div><p className="eyebrow">Connections</p><h2>Saved profiles</h2></div><div className="terminal-profile-header-actions"><TorToggle projectId={projectId} scope="ssh" label="SSH connections" disabled={connected}/><span>{profiles.data?.length || 0} saved</span><span className="live-dot">Disconnected</span><OptionsMenu label="Terminal options"><Link to={`/projects/${projectId}/terminal/config`}>Manage profiles</Link></OptionsMenu></div></header>
       {profiles.data?.map((item, i) => <article className={`terminal-profile-row${item.id === profile?.id ? ' selected' : ''}`} key={item.id}>
         <button type="button" className="terminal-profile-select" onClick={() => setIndex(i)}><span className="terminal-profile-status" /><span><b>{item.name}</b><small>{item.username}@{item.host}:{item.port}</small></span></button>
         <button type="button" className="terminal-profile-configure" onClick={() => { setIndex(i); setConfiguringId(item.id) }}>Configure profile</button>

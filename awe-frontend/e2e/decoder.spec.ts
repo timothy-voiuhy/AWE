@@ -243,3 +243,33 @@ test('Decoder is a single global navigation item with the same workspace from ev
   await page.reload()
   await expect(output(page)).toHaveValue('shared workspace')
 })
+
+test('inspection keeps readable table space and stays reachable on short and narrow windows', async ({ page }) => {
+  await fixtures(page)
+  await page.goto('/projects/one/decoder')
+  await input(page).fill('hello%2Bthere+world')
+  await preset(page, 'double-url-decode')
+  await expect(output(page)).toHaveValue('hello+there+world')
+
+  for (const viewport of [{ width: 1500, height: 960 }, { width: 1280, height: 720 }, { width: 1024, height: 600 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    const trace = page.locator('.decoder-trace')
+    await trace.scrollIntoViewIfNeeded()
+    expect(await trace.evaluate(element => element.clientHeight), `Recipe trace at ${viewport.width}×${viewport.height}`).toBeGreaterThanOrEqual(180)
+    await expect(trace.locator('tbody tr').first()).toBeInViewport()
+    await input(page).scrollIntoViewIfNeeded()
+    await expect(input(page)).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  }
+
+  await page.getByRole('button', { name: 'Smart decode', exact: true }).click()
+  const candidates = page.locator('.decoder-candidates-scroll')
+  await expect(page.getByRole('region', { name: 'Auto decode results', exact: true })).toBeVisible()
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 600 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    await candidates.scrollIntoViewIfNeeded()
+    expect(await candidates.evaluate(element => element.clientHeight), `Candidates at ${viewport.width}×${viewport.height}`).toBeGreaterThanOrEqual(180)
+    await expect(candidates.locator('tbody tr').first()).toBeInViewport()
+    if (viewport.width === 1280) await page.screenshot({ path: '/tmp/awe-decoder-inspection-fixed.png' })
+  }
+})

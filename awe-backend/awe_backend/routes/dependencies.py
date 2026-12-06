@@ -8,8 +8,6 @@ from ..config import get_settings
 from ..docker_operations import DockerOperationManager
 from ..docker_service import DockerService
 from ..intruder_jobs import IntruderJobManager
-from ..jobs import PipelineJobManager
-from ..pipelines import PipelineCatalog
 from ..projects import ProjectStore
 from ..replay import HttpReplayService
 from ..repositories import LegacyRepositoryFactory
@@ -33,21 +31,6 @@ def _store_for_workspace(workspace: str) -> ProjectStore:
 
 def get_project_store(settings: Settings = Depends(get_settings)) -> ProjectStore:
     return _store_for_workspace(str(settings.workspace_dir.resolve()))
-
-
-def get_pipeline_catalog(settings: Settings = Depends(get_settings)) -> PipelineCatalog:
-    return PipelineCatalog(settings.legacy_src_dir)
-
-
-@lru_cache
-def _job_manager(legacy_src: str, mongo_uri: str) -> PipelineJobManager:
-    from pathlib import Path
-
-    return PipelineJobManager(Path(legacy_src), mongo_uri)
-
-
-def get_job_manager(settings: Settings = Depends(get_settings)) -> PipelineJobManager:
-    return _job_manager(str(settings.legacy_src_dir.resolve()), settings.mongo_uri)
 
 
 def get_repository_factory(

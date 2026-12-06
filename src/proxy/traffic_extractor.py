@@ -181,7 +181,7 @@ class TrafficExtractor:
             # explicitly tagged None — excludes traffic AWE's own testing
             # panels (GraphQL/WebSocket/etc.) generated about themselves so
             # it never re-enters Results or the review queues. See proxy._markers.
-            match = {"host": {"$in": in_scope}, "tool_source": None}
+            match = {"host": {"$in": in_scope}, "tool_source": {"$in": [None, "crawler"]}}
             if query:
                 match.update(query)
             cursor = col.aggregate(

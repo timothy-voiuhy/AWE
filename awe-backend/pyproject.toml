@@ -12,7 +12,10 @@ dependencies = [
   "cryptography",
   "fastapi",
   "itsdangerous",
-  "httpx",
+  "httpx[http2,socks]>=0.27,<1",
+  "aioquic>=1.9.2,<2",
+  "h2>=4.4,<5",
+  "python-socks[asyncio]>=2.7,<3",
   "pwdlib[argon2]",
   "pymongo",
   "pydantic-settings",
@@ -21,6 +24,10 @@ dependencies = [
   "python-multipart",
   "PyYAML",
   "asyncssh",
+  "playwright>=1.51,<2",
+  "beautifulsoup4>=4.12,<5",
+  "defusedxml>=0.7,<1",
+  "psutil>=6,<8",
 ]
 
 [project.optional-dependencies]
@@ -33,6 +40,9 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["awe_backend*"]
+
+[tool.setuptools.package-data]
+"awe_backend.crawler" = ["*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

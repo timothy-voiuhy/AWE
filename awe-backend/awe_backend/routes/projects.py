@@ -1,7 +1,6 @@
 """Projects API handlers and helpers."""
 
-from ..jobs import PipelineJobManager
-from ..pipelines import PipelineCatalog
+from ..docker_operations import DockerOperationManager
 from ..projects import ProjectNotFoundError
 from ..projects import ProjectStore
 from ..repositories import LegacyRepositoryFactory
@@ -9,7 +8,6 @@ from ..schemas import AuthSessionEntry
 from ..schemas import AuthSessionInput
 from ..schemas import DashboardOverview
 from ..schemas import DashboardProject
-from ..schemas import PipelineTemplate
 from ..schemas import Project
 from ..schemas import ProjectCreate
 from ..schemas import ProjectNotes
@@ -23,17 +21,10 @@ from fastapi import HTTPException
 from fastapi import Response
 from fastapi import status
 from pymongo.errors import PyMongoError
-from .dependencies import get_job_manager, get_pipeline_catalog, get_project_store, get_repository_factory
+from .dependencies import get_docker_operation_manager, get_project_store, get_repository_factory
 from fastapi import APIRouter
 
 router = APIRouter()
-
-
-@router.get("/pipelines", response_model=list[PipelineTemplate], tags=["pipelines"])
-def list_pipelines(
-    catalog: PipelineCatalog = Depends(get_pipeline_catalog),
-) -> list[PipelineTemplate]:
-    return catalog.list()
 
 
 @router.get("/projects", response_model=list[Project], tags=["projects"])
@@ -45,15 +36,17 @@ def list_projects(store: ProjectStore = Depends(get_project_store)) -> list[Proj
 def get_dashboard(
     store: ProjectStore = Depends(get_project_store),
     repositories: LegacyRepositoryFactory = Depends(get_repository_factory),
-    jobs: PipelineJobManager = Depends(get_job_manager),
+    operations: DockerOperationManager = Depends(get_docker_operation_manager),
 ) -> DashboardOverview:
     projects = store.list()
     summaries: list[DashboardProject] = []
+    runs = operations.recent_tool_runs(limit=1000)
     for project in projects:
         metrics = repositories(store.project_dir(project.id)).dashboard_metrics()
         memory_active = sum(
-            item.status in {"queued", "running", "stopping"}
-            for item in jobs.list_for_project(project.id)
+            item.status in {"queued", "running", "cancelling"}
+            and item.result.get("project_dir") == str(store.project_dir(project.id))
+            for item in runs
         )
         last_activity = project.updated_at
         if metrics.get("last_session_at"):
@@ -66,7 +59,7 @@ def get_dashboard(
             session_count=int(metrics.get("session_count", 0)),
             result_count=int(metrics.get("result_count", 0)),
             reviewed_count=int(metrics.get("reviewed_count", 0)),
-            active_runs=max(int(metrics.get("active_sessions", 0)), memory_active),
+            active_runs=memory_active,
             last_activity=last_activity,
         ))
     summaries.sort(key=lambda item: item.last_activity, reverse=True)

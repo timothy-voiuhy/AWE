@@ -242,5 +242,5 @@ test('editable request selections reach decoder without modifying the request dr
   await expect(page.getByLabel('Decoder input', { exact: true })).toHaveValue(selected)
   await page.getByLabel('Operation').selectOption('url-decode')
   await expect(page.getByLabel('Decoder output', { exact: true })).toHaveValue('  hello world  ')
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('awe-repeater-tabs-messages')!)[0].body)).toBe(selected)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('awe-repeater:v1:messages')!).tabs[0].body)).toBe(selected)
 })

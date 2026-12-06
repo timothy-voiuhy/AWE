@@ -15,6 +15,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=f"{settings.api_prefix}/docs",
         openapi_url=f"{settings.api_prefix}/openapi.json",
     )
+    from .routing_middleware import ProjectRoutingMiddleware
+    app.add_middleware(ProjectRoutingMiddleware, workspace=settings.workspace_dir.resolve(), api_prefix=settings.api_prefix)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
@@ -32,12 +34,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.on_event("shutdown")
     async def shutdown_browser_sessions() -> None:
+        from .crawler.manager import crawler_manager
+        await crawler_manager(settings).shutdown()
         await get_browser_manager().shutdown()
         from .session_service import session_service
         await session_service().shutdown()
+        from .routes.docker_terminals import get_docker_terminals
+        await get_docker_terminals(settings).shutdown()
 
     @app.on_event("startup")
     async def start_sessions() -> None:
+        import asyncio
+        from .crawler.manager import crawler_manager
+        await crawler_manager(settings).recover()
+        from .routes.routing import get_traffic_routing
+        await asyncio.to_thread(get_traffic_routing(settings).reconcile)
         import sys
         source = str(settings.legacy_src_dir)
         if source not in sys.path:
@@ -54,6 +65,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         RunOutputs(project_dir, run["id"]).update(status="failed", message="PoC build interrupted by backend restart; register the source again to retry")
         from .session_service import session_service
         await session_service().start()
+        from .routes.docker_terminals import get_docker_terminals
+        await get_docker_terminals(settings).start()
 
     return app
 

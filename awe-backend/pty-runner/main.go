@@ -11,6 +11,8 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -46,12 +48,51 @@ func main() {
 		io.Copy(os.Stdout, c)
 		return
 	}
-	if err := serve(); err != nil {
+	if os.Args[1] == "bridge" {
+		// One Docker exec connection carries all keystrokes and resize events.
+		// The shell itself remains owned by the independent PTY supervisor.
+		scan := bufio.NewScanner(os.Stdin)
+		for scan.Scan() {
+			c, err := net.Dial("unix", "/tmp/awe-pty.sock")
+			if err != nil {
+				fmt.Fprintln(os.Stdout, "error: "+err.Error())
+				continue
+			}
+			fmt.Fprintln(c, scan.Text())
+			response, err := bufio.NewReader(c).ReadString('\n')
+			c.Close()
+			if err != nil {
+				fmt.Fprintln(os.Stdout, "error: "+err.Error())
+			} else {
+				fmt.Fprint(os.Stdout, response)
+			}
+		}
+		return
+	}
+	command := os.Args[2:]
+	if os.Args[1] == "shell" {
+		command = interactiveShell()
+	}
+	if len(command) == 0 {
+		fmt.Fprintln(os.Stderr, "No command or shell was provided")
+		os.Exit(1)
+	}
+	if err := serve(command); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
-func serve() error {
+func interactiveShell() []string {
+	for _, shell := range []string{"/bin/bash", "/usr/bin/bash", "/bin/sh", "/usr/bin/sh", "/bin/ash"} {
+		if _, err := exec.LookPath(shell); err == nil {
+			return []string{shell, "-i"}
+		}
+	}
+	// Minimal tool images may have no shell or libc. AWE injects a static
+	// BusyBox only in that case, without rebuilding or changing the image.
+	return []string{"/tmp/awe-shell/busybox", "sh", "-c", "export PATH=\"$PATH:/tmp/awe-shell-bin\"; /tmp/awe-shell/busybox mkdir -p /tmp/awe-shell-bin; /tmp/awe-shell/busybox --install -s /tmp/awe-shell-bin; exec /tmp/awe-shell/busybox sh -i"}
+}
+func serve(command []string) error {
 	master, e := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0600)
 	if e != nil {
 		return e
@@ -71,7 +112,7 @@ func serve() error {
 	}
 	size := [4]uint16{32, 120, 0, 0}
 	ioctl(master.Fd(), 0x5414, unsafe.Pointer(&size))
-	cmd := exec.Command(os.Args[2], os.Args[3:]...)
+	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin = slave
 	cmd.Stdout = slave
 	cmd.Stderr = slave
@@ -94,6 +135,26 @@ func serve() error {
 	var mu sync.Mutex
 	last := time.Now()
 	stopped := make(chan struct{})
+	killShell := func() {
+		var foreground int32
+		if ioctl(master.Fd(), 0x540F, unsafe.Pointer(&foreground)) == nil && foreground > 0 {
+			syscall.Kill(-int(foreground), syscall.SIGKILL)
+		}
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	if os.Getenv("AWE_OUTPUT_UID") != "" {
+		// Docker Stop must also finish the shared-output ownership handoff.
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, syscall.SIGTERM)
+		defer signal.Stop(signals)
+		go func() {
+			select {
+			case <-signals:
+				killShell()
+			case <-stopped:
+			}
+		}()
+	}
 	var seq int64
 	var written int64
 	limit, _ := strconv.ParseInt(os.Getenv("AWE_TRANSCRIPT_MAX_BYTES"), 10, 64)
@@ -144,6 +205,8 @@ func serve() error {
 					ioctl(master.Fd(), 0x5414, unsafe.Pointer(&size))
 				case "terminate":
 					syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+				case "kill":
+					killShell()
 				}
 				fmt.Fprintln(c, "ok")
 			}()
@@ -175,6 +238,24 @@ func serve() error {
 	}()
 	err := cmd.Wait()
 	close(stopped)
+	// /output is the explicitly shared directory. Make files created by the
+	// container's root usable by the desktop account after the container exits.
+	if value := os.Getenv("AWE_OUTPUT_UID"); value != "" {
+		uid, uidErr := strconv.Atoi(value)
+		gid, gidErr := strconv.Atoi(os.Getenv("AWE_OUTPUT_GID"))
+		if uidErr == nil && gidErr == nil {
+			filepath.WalkDir("/output", func(path string, entry os.DirEntry, err error) error {
+				if err != nil {
+					return nil
+				}
+				os.Lchown(path, uid, gid)
+				if entry.Type()&os.ModeSymlink == 0 && entry.IsDir() {
+					os.Chmod(path, 0777)
+				}
+				return nil
+			})
+		}
+	}
 	code := 0
 	if err != nil {
 		code = cmd.ProcessState.ExitCode()

@@ -1,5 +1,7 @@
 """Testing API handlers and helpers."""
 
+import httpx
+
 from ..intruder_jobs import IntruderJobManager
 from ..intruder_jobs import IntruderJobNotFound
 from ..projects import ProjectNotFoundError
@@ -44,10 +46,14 @@ async def send_repeater_request(
         scope = store.get_scope(project_id)
     except ProjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Project not found") from exc
-    if not _host_in_project_scope(payload.url, project.target, scope):
-        raise HTTPException(status_code=403, detail="URL is outside the project scope")
     try:
-        return await replay.send(payload)
+        if not _host_in_project_scope(payload.url, project.target, scope):
+            raise HTTPException(status_code=403, detail="URL is outside the project scope")
+        return await replay.send(payload, allow_url=lambda url: _host_in_project_scope(url, project.target, scope))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (ValueError, httpx.InvalidURL) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="Target request timed out") from exc
     except httpx.HTTPError as exc:
@@ -62,7 +68,7 @@ def read_project_settings(project_id: str, store: ProjectStore = Depends(get_pro
 
 @router.put("/projects/{project_id}/settings", response_model=ProjectSettings, tags=["settings"])
 def write_project_settings(project_id: str, payload: ProjectSettings, store: ProjectStore = Depends(get_project_store)) -> ProjectSettings:
-    try: return ProjectSettings.model_validate(store.put_settings(project_id, payload.model_dump()))
+    try: return ProjectSettings.model_validate(store.put_settings(project_id, payload.model_dump(exclude_unset=True)))
     except ProjectNotFoundError as exc: raise HTTPException(status_code=404, detail="Project not found") from exc
 
 

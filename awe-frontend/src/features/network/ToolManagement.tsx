@@ -36,7 +36,7 @@ export function GraphToolCatalog({ tools, projectId, search = '', organization, 
         <strong>{tool.graph_enabled ? 'Graph enabled' : 'Not graph enabled'}</strong>
         <p>{tool.graph_enabled ? `Accepts ${tool.input_types.join(', ')} · ${tool.execution_kind || 'batch'} · ${(tool.output_channels || ['logs', 'structured']).join(', ')}${tool.output_types.length ? ` · Entities: ${tool.output_types.join(', ')}` : ''}` : gaps.join(' · ')}</p>
         <button type="button" className="subtle catalog-move-button" aria-label={`Move ${tool.display_name} to category`} onClick={() => onMove(tool)}>Move category</button>
-        {tool.graph_enabled && <Link className="button-link subtle" to={`/projects/${projectId}/network/transforms`}>Run transform</Link>}
+        {tool.graph_enabled && <Link className="button-link subtle" to={`/projects/${projectId}/transforms`}>Run transform</Link>}
       </article>
     })}</div>} /></div>
   </section>

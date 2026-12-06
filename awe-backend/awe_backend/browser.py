@@ -38,6 +38,7 @@ class _ManagedBrowser:
     vnc: asyncio.subprocess.Process
     browser: asyncio.subprocess.Process
     operation_lock: asyncio.Lock
+    connector: object | None = None
 
 
 class BrowserUnavailable(RuntimeError):
@@ -218,6 +219,7 @@ class BrowserSessionManager:
             xvfb: asyncio.subprocess.Process | None = None
             vnc: asyncio.subprocess.Process | None = None
             browser: asyncio.subprocess.Process | None = None
+            connector = None
             try:
                 xvfb_binary = self._binary("Xvfb")
                 vnc_binary = self._binary("x11vnc")
@@ -277,7 +279,13 @@ class BrowserSessionManager:
                     f"--user-data-dir={runtime_dir / 'profile'}",
                 ]
                 if proxy_enabled:
-                    browser_args.append(f"--proxy-server=http://{proxy_host}:{proxy_port}")
+                    from .browser_proxy import BrowserProxy
+                    connector = BrowserProxy(project_id, proxy_host, proxy_port, proxy_username, proxy_password, f'browser:{session_id}')
+                    browser_port = await connector.start()
+                    browser_args.extend([f"--proxy-server=http://127.0.0.1:{browser_port}",
+                        "--proxy-bypass-list=<-loopback>", "--disable-quic",
+                        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"])
                 browser_args.append("about:blank")
                 browser = await asyncio.create_subprocess_exec(
                     *browser_args,
@@ -301,10 +309,12 @@ class BrowserSessionManager:
                     now,
                 )
                 self._sessions[state.id] = _ManagedBrowser(
-                    state, display, vnc_port, runtime_dir, xvfb, vnc, browser, asyncio.Lock()
+                    state, display, vnc_port, runtime_dir, xvfb, vnc, browser, asyncio.Lock(), connector
                 )
                 return state
             except Exception:
+                if connector:
+                    await connector.close()
                 await self._stop_process(browser)
                 await self._stop_process(vnc)
                 await self._stop_process(xvfb)
@@ -352,6 +362,8 @@ class BrowserSessionManager:
             return
         async with item.operation_lock:
             await self._stop_process(item.browser)
+            if item.connector:
+                await item.connector.close()
             await self._stop_process(item.vnc)
             await self._stop_process(item.xvfb)
             shutil.rmtree(item.runtime_dir, ignore_errors=True)

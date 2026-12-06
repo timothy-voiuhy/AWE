@@ -6,6 +6,7 @@ import { createClientId } from './httpCodeView'
 import { HttpMessageView } from './HttpMessageView'
 import { capturedWebSocketUrl, isSentFrame } from './websocketState'
 import './websockets.css'
+import { TorToggle } from '../settings/TorToggle'
 
 type Frame = { id: string; direction: string; opcode_name: string; payload_text: string; payload_len: number; timestamp?: string }
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Request failed'
@@ -45,17 +46,27 @@ export function WebSocketsPage() {
     catch (error) { setStatus(errorText(error)); return }
     disconnect(); setMode('live'); setLiveFrames([]); setExpanded(new Set())
     try {
-      const socket = new WebSocket(target.href); socket.binaryType = 'arraybuffer'; socketRef.current = socket
+      const endpoint = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/projects/${projectId}/websockets/live`
+      const socket = new WebSocket(endpoint); socket.binaryType = 'arraybuffer'; socketRef.current = socket
+      let ready = false, failure = ''
       setConnecting(true); setStatus('Connecting…')
-      socket.onopen = () => { if (socketRef.current !== socket) return; setConnecting(false); setLive(true); setStatus('Connected') }
+      socket.onopen = () => { if (socketRef.current === socket) socket.send(JSON.stringify({ url: target.href })) }
       socket.onmessage = event => {
         if (socketRef.current !== socket) return
+        if (!ready) {
+          try {
+            const result = JSON.parse(String(event.data)) as { type: string; message?: string }
+            if (result.type === 'ready') { ready = true; setConnecting(false); setLive(true); setStatus('Connected') }
+            else { failure = result.message || 'Connection failed'; setStatus(failure); socket.close() }
+          } catch { failure = 'Invalid connection response'; setStatus(failure); socket.close() }
+          return
+        }
         const text = typeof event.data === 'string', bytes = text ? undefined : new Uint8Array(event.data as ArrayBuffer)
         const payload = text ? event.data as string : Array.from(bytes!, byte => byte.toString(16).padStart(2, '0')).join('')
         setLiveFrames(old => [...old, { id: createClientId(), direction: 'server_to_client', opcode_name: text ? 'text' : 'binary', payload_text: payload, payload_len: text ? new TextEncoder().encode(payload).length : bytes!.length, timestamp: new Date().toISOString() }])
       }
       socket.onerror = () => { if (socketRef.current === socket) setStatus('Connection error') }
-      socket.onclose = event => { if (socketRef.current !== socket) return; socketRef.current = null; setConnecting(false); setLive(false); setStatus(event.code === 1000 ? 'Disconnected' : `Disconnected (${event.code})`) }
+      socket.onclose = event => { if (socketRef.current !== socket) return; socketRef.current = null; setConnecting(false); setLive(false); setStatus(failure || (event.code === 1000 ? 'Disconnected' : event.reason || `Disconnected (${event.code})`)) }
     } catch (error) { setConnecting(false); setStatus(errorText(error)) }
   }
   function sendFrame(event: FormEvent) {
@@ -83,7 +94,7 @@ export function WebSocketsPage() {
       <div className="panel ws-connections"><header><b>Connections</b><span>{connections.data?.length || 0}</span></header>
         <div className="ws-connection-actions"><button type="button" onClick={() => void connections.refetch()}>Refresh</button><button type="button" onClick={() => { setExpanded(new Set()); if (mode === 'live') setLiveFrames([]); else setSelected('') }}>Clear view</button></div>
         {connections.isError && <p className="error" role="alert">{errorText(connections.error)}</p>}
-        {connections.data?.map(connection => <button type="button" className={selected === connection.id ? 'selected' : ''} aria-pressed={selected === connection.id} onClick={() => choose(connection)} key={connection.id}><b>{connection.host}</b><span>{connection.path}</span><small>{connection.frame_count} frames · {connection.closed_at ? 'closed' : 'open'}</small></button>)}
+        {connections.data?.map(connection => <button type="button" className={selected === connection.id ? 'selected' : ''} aria-pressed={selected === connection.id} onClick={() => choose(connection)} key={connection.id}><div className="ws-connection-heading"><b title={connection.host}>{connection.host}</b>{connection.opened_at && <time dateTime={connection.opened_at} title={`Established: ${new Date(connection.opened_at).toLocaleString()}`}>{new Date(connection.opened_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' })}</time>}</div><span>{connection.path}</span><small>{connection.frame_count} frames · {connection.closed_at ? 'closed' : 'open'}</small></button>)}
       </div>
       <div className="panel ws-frames"><header className="ws-frame-header"><div><b>{mode === 'live' ? 'Manual session frames' : selected ? 'Captured frames' : 'Frames'}</b><span>{visibleFrames.length} frames</span></div><div><button type="button" disabled={!expanded.size} onClick={() => setExpanded(new Set())}>Collapse all</button><span className={live ? 'live-dot active' : 'live-dot'}>{mode === 'live' ? status : 'Stored'}</span></div></header>
         {mode === 'captured' && frames.isError && <p className="error" role="alert">{errorText(frames.error)}</p>}
@@ -98,13 +109,13 @@ export function WebSocketsPage() {
         {!visibleFrames.length && <div className="empty">{mode === 'live' ? 'Connect and send a message to see session frames.' : selected ? frames.isPending ? 'Loading captured frames…' : 'No frames captured yet.' : 'Select a captured connection or connect below.'}</div>}
       </div>
     </section>
-    <form className="panel ws-send" onSubmit={sendFrame}><header><b>Live connection</b><div><button type="button" onClick={connect} disabled={!url.trim() || live || connecting}>Connect</button><button type="button" className="danger" onClick={disconnect} disabled={!live && !connecting}>Disconnect</button></div></header>
+    <form className="panel ws-send" onSubmit={sendFrame}><header><b>Live connection</b><div><TorToggle projectId={projectId} scope="websockets" label="WebSocket testing" disabled={live||connecting||send.isPending}/><button type="button" onClick={connect} disabled={!url.trim() || live || connecting}>Connect</button><button type="button" className="danger" onClick={disconnect} disabled={!live && !connecting}>Disconnect</button></div></header>
       <input aria-label="WebSocket URL" value={url} disabled={live || connecting} onChange={event => setUrl(event.target.value)} placeholder="wss://target.example/socket" />
       <label className="ws-binary-toggle"><input type="checkbox" checked={binary} onChange={event => setBinary(event.target.checked)} /> Send binary (hex)</label>
       {selectedConnection && !selectedConnection.url && <p className="muted ws-legacy-url">This older capture has no saved scheme or port. Check the populated URL before connecting.</p>}
       <textarea aria-label="WebSocket message payload" value={message} onChange={event => setMessage(event.target.value)} placeholder={binary ? '48 65 6c 6c 6f' : 'Message payload'} />
       <button disabled={!live}>{binary ? '▶ Send Binary' : '▶ Send Text'}</button><small className="muted" role="status">{status}</small>
     </form>
-    <form className="panel ws-one-shot" onSubmit={event => { event.preventDefault(); if (!binary) send.mutate() }}><b>One-shot backend text send</b><button disabled={!url.trim() || send.isPending || binary} title={binary ? 'Use the live connection to send binary payloads' : undefined}>{send.isPending ? 'Connecting…' : 'Connect & send once'}</button>{send.data && <HttpMessageView value={send.data.reply || '(No reply within 10 seconds)'} bodyOnly label="WebSocket reply" />}{send.isError && <p className="error">{errorText(send.error)}</p>}</form>
+    <form className="panel ws-one-shot" onSubmit={event => { event.preventDefault(); if (!binary) send.mutate() }}><b>One-shot backend text send</b><button disabled={!url.trim() || send.isPending || binary} title={binary ? 'Use the live connection to send binary payloads' : undefined}>{send.isPending ? 'Connecting…' : 'Connect & send once'}</button>{send.data && <HttpMessageView value={send.data.reply || '(No reply within 30 seconds)'} bodyOnly label="WebSocket reply" />}{send.isError && <p className="error">{errorText(send.error)}</p>}</form>
   </main>
 }

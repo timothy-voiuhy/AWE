@@ -7,18 +7,18 @@ import type { BodyFormat } from './httpMessage'
 
 const headerKey = Tag.define(), headerValue = Tag.define(), method = Tag.define(), address = Tag.define(), status = Tag.define()
 export const messageHighlighting = syntaxHighlighting(HighlightStyle.define([
-  { tag: headerKey, color: '#cba6f7', fontWeight: '600', class: 'http-header-name' },
-  { tag: headerValue, color: '#a6e3a1', class: 'http-header-value' },
-  { tag: method, color: '#89b4fa', fontWeight: '600' },
-  { tag: address, color: '#fab387' },
-  { tag: status, color: '#f9e2af', fontWeight: '600' },
-  { tag: [tags.string, tags.attributeValue], color: '#a6e3a1' },
-  { tag: [tags.propertyName, tags.attributeName], color: '#89b4fa' },
-  { tag: [tags.number, tags.bool, tags.null], color: '#fab387' },
-  { tag: [tags.keyword, tags.tagName], color: '#cba6f7' },
-  { tag: [tags.comment, tags.meta], color: '#7f849c' },
-  { tag: [tags.punctuation, tags.bracket], color: '#94a4bb' },
-  { tag: tags.invalid, color: '#f38ba8', textDecoration: 'underline wavy' },
+  { tag: headerKey, color: 'var(--awe-purple, #cba6f7)', fontWeight: '600', class: 'http-header-name' },
+  { tag: headerValue, color: 'var(--awe-success, #a6e3a1)', class: 'http-header-value' },
+  { tag: method, color: 'var(--awe-accent, #89b4fa)', fontWeight: '600' },
+  { tag: address, color: 'var(--awe-orange, #fab387)' },
+  { tag: status, color: 'var(--awe-warning, #f9e2af)', fontWeight: '600' },
+  { tag: [tags.string, tags.attributeValue], color: 'var(--awe-success, #a6e3a1)' },
+  { tag: [tags.propertyName, tags.attributeName], color: 'var(--awe-accent, #89b4fa)' },
+  { tag: [tags.number, tags.bool, tags.null], color: 'var(--awe-orange, #fab387)' },
+  { tag: [tags.keyword, tags.tagName], color: 'var(--awe-purple, #cba6f7)' },
+  { tag: [tags.comment, tags.meta], color: 'var(--awe-muted, #7f849c)' },
+  { tag: [tags.punctuation, tags.bracket], color: 'var(--awe-muted, #94a4bb)' },
+  { tag: tags.invalid, color: 'var(--awe-danger, #f38ba8)', textDecoration: 'underline wavy' },
 ]))
 
 export function messageLanguage(format: BodyFormat, bodyOnly = false) {

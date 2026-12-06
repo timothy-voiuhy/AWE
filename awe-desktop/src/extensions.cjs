@@ -6,7 +6,7 @@ const {storeId, manifestAt, resourcePath, copyDirectory, unpackArchive} = requir
 const {registerExtensionDownloads} = require('./extension-downloads.cjs')
 
 class BrowserExtensions {
-  constructor(tabs) { this.tabs = tabs; this.states = new Map() }
+  constructor(tabs) { this.tabs = tabs; this.states = new Map(); this.popupDialogs = new WeakSet() }
   async initialize(ses, project, context) {
     if (this.states.has(ses)) return this.states.get(ses)
     const {ElectronChromeExtensions} = require('electron-chrome-extensions')
@@ -136,6 +136,7 @@ class BrowserExtensions {
     return window
   }
   preparePopup(popup) {
+    this.watchPopup(popup)
     const {screen} = require('electron')
     const area = () => screen.getDisplayMatching(this.tabs.window.getBounds()).workArea
     popup.on('will-resize',size => { const work = area(); size.width = Math.min(size.width,work.width); size.height = Math.min(size.height,work.height) })
@@ -154,15 +155,44 @@ class BrowserExtensions {
       popup.setSize(size); popup.updatePosition(); popup.show()
     }).catch(() => { /* The user may close a popup before it finishes loading. */ })
   }
+  watchPopup(popup) {
+    const window = popup.browserWindow, parent = this.tabs.window
+    const popupContents = window.webContents
+    const original = popup.maybeClose
+    window.off('blur',original)
+    popupContents.off('devtools-closed',original)
+    const close = () => {
+      if (popup.isDestroyed() || popup.hidden || this.tabs.modal || this.popupDialogs.has(popup) || window.isDestroyed() || popupContents.isDevToolsOpened()) return
+      popup.destroy()
+    }
+    // On Linux, blur can arrive before the parent gains focus. The SDK checks
+    // for a focused app window during that gap and leaves the popup open.
+    popup.maybeClose = () => setImmediate(() => { if (!popup.isDestroyed() && !window.isDestroyed() && !window.isFocused()) close() })
+    window.on('blur',popup.maybeClose)
+    popupContents.on('devtools-closed',popup.maybeClose)
+    parent.on('focus',popup.maybeClose)
+    const outside = (_event,input) => { if (input.type === 'mouseDown') setImmediate(close) }
+    const contents = [...this.tabs.views.values()].map(view => view.webContents)
+    for (const contentsView of contents) contentsView.on('before-mouse-event',outside)
+    const escape = (event,input) => { if (input.type === 'keyDown' && input.key === 'Escape') { event.preventDefault(); setImmediate(close) } }
+    popupContents.on('before-input-event',escape)
+    window.once('closed',() => {
+      parent.off('focus',popup.maybeClose)
+      for (const contentsView of contents) contentsView.off('before-mouse-event',outside)
+      popupContents.off('before-input-event',escape)
+      popupContents.off('devtools-closed',popup.maybeClose)
+      window.off('blur',popup.maybeClose)
+    })
+  }
   async confirm(name,manifest,context = 'default',popup) {
     const {dialog} = require('electron')
     const permissions = [...(manifest.permissions || []),...(manifest.host_permissions || []),...(manifest.origins || [])].filter(item => typeof item === 'string')
     const popupWindow = popup && !popup.isDestroyed() ? popup.browserWindow : null
-    if (popupWindow) popupWindow.off('blur',popup.maybeClose)
+    if (popupWindow) { this.popupDialogs.add(popup); popupWindow.off('blur',popup.maybeClose) }
     try {
       const result = await this.tabs.withDialog(() => dialog.showMessageBox(popupWindow || this.tabs.window,{type:'question',message:`Allow ${name}?`,detail:`Session: ${context}\n\n${permissions.length ? `Requested access:\n${permissions.join('\n')}` : 'Install this extension in this browser session.'}`,buttons:['Cancel','Allow'],defaultId:0,cancelId:0}))
       return result.response === 1
-    } finally { if (popupWindow && !popupWindow.isDestroyed()) { popupWindow.on('blur',popup.maybeClose); popupWindow.focus() } }
+    } finally { if (popupWindow && !popupWindow.isDestroyed()) { popupWindow.on('blur',popup.maybeClose); popupWindow.focus() } if (popup) this.popupDialogs.delete(popup) }
   }
   attach(contents,window) { this.states.get(contents.session)?.bridge.addTab(contents,window) }
   select(contents) { this.states.get(contents.session)?.bridge.selectTab(contents) }
@@ -195,14 +225,21 @@ class BrowserExtensions {
     const directory = path.join(state.root,'packages',randomUUID())
     fs.mkdirSync(path.dirname(directory),{recursive:true})
     try {
-      const unpacked = archive ? unpackArchive(source,directory) : (copyDirectory(source,directory),directory)
+      const unpacked = archive ? unpackArchive(source,directory) : (await copyDirectory(source,directory),directory)
       const manifest = manifestAt(unpacked)
       if (!await this.confirm(manifest.name,manifest,state.context)) { fs.rmSync(directory,{recursive:true,force:true}); return }
       await this.load(state,unpacked,archive ? 'archive' : 'unpacked',{installed:{reason:'install'}})
     } catch (error) { if (!state.entries.some(entry => this.directory(state,entry).startsWith(directory))) fs.rmSync(directory,{recursive:true,force:true}); throw error }
   }
   async request(project,id,command,values = {}) {
-    const row = ownedTab(this.tabs.rows,project,id), contents = (await this.tabs.view(row)).webContents
+    const empty = () => ({context:'default',error:'',extensions:[]})
+    // Toolbar polling can already be in flight when a native tab is closed.
+    if (command === 'list' && !this.tabs.rows.has(id)) return empty()
+    const row = ownedTab(this.tabs.rows,project,id)
+    let contents
+    try { contents = (await this.tabs.view(row)).webContents }
+    catch (error) { if (command === 'list' && !this.tabs.rows.has(id)) return empty(); throw error }
+    if (command === 'list' && !this.tabs.rows.has(id)) return empty()
     const state = this.states.get(contents.session)
     if (!state) throw Error('Browser extensions are not initialized for this session.')
     if (command === 'list') return this.list(state,contents)

@@ -5,7 +5,12 @@ import { BrowserRouter } from 'react-router-dom'
 
 import './styles.css'
 import './workspace-theme.css'
+import './features/settings/preferences.css'
+import { initializeSettings } from './features/settings/preferences'
 import { App } from './App'
+
+// The modeling canvas loads its fonts from this installation, including offline desktops.
+Object.assign(window, { EXCALIDRAW_ASSET_PATH: '/vendor/excalidraw/' })
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 10_000, retry: 1 } },
@@ -18,6 +23,13 @@ if (!window.aweDesktop && 'serviceWorker' in navigator && import.meta.env.PROD) 
   })
 }
 
+async function renderApplication() {
+  try { await initializeSettings() } catch {
+    const root = document.getElementById('root')!
+    root.textContent = 'AWE preferences could not be loaded. Reload to try again.'
+    const retry = document.createElement('button'); retry.textContent = 'Reload AWE'; retry.onclick = () => location.reload(); root.appendChild(retry)
+    return
+  }
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -25,3 +37,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </React.StrictMode>,
 )
+
+}
+void renderApplication()

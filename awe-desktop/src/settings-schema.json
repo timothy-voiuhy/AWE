@@ -1,0 +1,48 @@
+{
+  "appearance": {
+    "theme": {"type":"choice","default":"dark","choices":[["dark","Dark"],["light","Light"],["system","Follow system"],["midnight","Midnight"],["contrast","High contrast"]],"label":"Theme","description":"Choose the colors used throughout AWE."},
+    "accent": {"type":"choice","default":"blue","choices":[["blue","Blue"],["teal","Teal"],["violet","Violet"],["amber","Amber"],["rose","Rose"]],"label":"Accent color","description":"Navigation, selection, buttons, and focus borders."},
+    "uiFont": {"type":"choice","default":"plex","choices":[["plex","IBM Plex Sans"],["system","System sans serif"],["arial","Arial / Liberation Sans"],["serif","Georgia / system serif"]],"label":"Interface font","description":"IBM Plex is included with AWE and works offline."},
+    "monoFont": {"type":"choice","default":"plex","choices":[["plex","IBM Plex Mono"],["system","System monospace"],["courier","Courier New / Liberation Mono"]],"label":"Code and terminal font","description":"Used in messages, code, decoder, comparer, logs, and terminals."},
+    "uiScale": {"type":"number","default":100,"min":80,"max":150,"step":5,"label":"Interface scale","unit":"%","description":"Resize the application controls and text. Embedded websites and drawing canvases have independent content zoom."},
+    "density": {"type":"choice","default":"compact","choices":[["compact","Compact"],["comfortable","Comfortable"]],"label":"Control density","description":"Adjust button heights and table spacing."},
+    "motion": {"type":"choice","default":"system","choices":[["system","Follow system"],["reduce","Reduce motion"],["full","Full motion"]],"label":"Animations","description":"Reduce transitions and animations for a calmer workspace."}
+  },
+  "editor": {
+    "fontSize": {"type":"number","default":12,"min":10,"max":24,"step":1,"label":"Editor font size","unit":"px","description":"Request and response viewers, code inputs, and logs."},
+    "lineHeight": {"type":"number","default":1.65,"min":1.2,"max":2.2,"step":0.05,"label":"Editor line height","description":"Spacing between lines of code and message text."},
+    "tabSize": {"type":"choice-number","default":2,"choices":[[2,"2 spaces"],[4,"4 spaces"],[8,"8 spaces"]],"label":"Indentation","description":"Tab width and inserted indentation in HTTP message editors."},
+    "wrap": {"type":"boolean","default":true,"label":"Wrap long lines by default","description":"Defaults for message viewers and newly created Decoder and Comparer buffers. Saved buffers retain their own choices."},
+    "lineNumbers": {"type":"boolean","default":true,"label":"Show message line numbers","description":"Default for the shared request and response editor."},
+    "pretty": {"type":"boolean","default":true,"label":"Pretty-print message bodies by default","description":"Format the body according to its content type. Original bytes and HTTP headers remain available in Raw view."}
+  },
+  "terminal": {
+    "fontSize": {"type":"number","default":13,"min":10,"max":28,"step":1,"label":"Terminal font size","unit":"px","description":"Applies to SSH and interactive session terminals."},
+    "scrollback": {"type":"number","default":10000,"min":1000,"max":100000,"step":1000,"label":"Terminal scrollback","unit":"lines","description":"Maximum lines kept in each terminal's scrollback buffer."},
+    "cursorBlink": {"type":"boolean","default":true,"label":"Blink terminal cursor","description":"Animate the terminal cursor while waiting for input."},
+    "cursorStyle": {"type":"choice","default":"block","choices":[["block","Block"],["bar","Bar"],["underline","Underline"]],"label":"Terminal cursor style","description":"Choose the shape of the terminal cursor."}
+  },
+  "browser": {
+    "startPage": {"type":"url","default":"about:blank","maxLength":2048,"label":"New tab page","description":"Use about:blank or an HTTP/HTTPS address for newly opened tabs."},
+    "defaultSession": {"type":"session","default":"default","maxLength":80,"label":"Default session for new tabs","description":"A named session is isolated within each project. Existing tabs keep their attached sessions."},
+    "zoom": {"type":"number","default":100,"min":50,"max":200,"step":10,"label":"Default website zoom","unit":"%","description":"Applies immediately to open embedded pages and becomes the default for new tabs."},
+    "restoreTabs": {"type":"boolean","default":true,"label":"Restore browser tabs after restart","description":"Reopen the saved tab list when AWE starts. Turning this off does not clear website storage."},
+    "popups": {"type":"choice","default":"tabs","choices":[["tabs","Open as tabs"],["block","Block"]],"label":"Website pop-ups and new windows","description":"Choose how window.open and target=_blank links behave."},
+    "downloadMode": {"type":"choice","default":"ask","choices":[["ask","Ask where to save each download"],["automatic","Save automatically"]],"label":"Download behavior","description":"Automatic downloads use unique filenames so existing files are retained."},
+    "downloadDirectory": {"type":"path","default":"","maxLength":4096,"label":"Download folder","description":"Leave empty to use the workspace's .awe-desktop/downloads folder."},
+    "spellcheck": {"type":"boolean","default":true,"label":"Check spelling on websites","description":"Enable the embedded browser's spellchecker."},
+    "javascript": {"type":"boolean","default":true,"label":"Allow website JavaScript","description":"Applies to newly opened tabs. Close and reopen an existing tab to use the new choice."},
+    "autoplay": {"type":"choice","default":"gesture","choices":[["gesture","Require user interaction"],["allow","Allow autoplay"]],"label":"Media autoplay","description":"Applies to newly opened tabs."},
+    "userAgent": {"type":"string","default":"","maxLength":512,"label":"Custom user agent","description":"Default identity for projects that inherit app preferences. Leave empty to use Chromium's default. Reload existing pages after saving."},
+    "userAgents": {"type":"user-agent-list","default":[],"optional":true,"maxItems":10000,"maxLength":512,"label":"Saved user agents","description":"Paste a collection of browser identification strings, then search and select the user agent to use."},
+    "permissions": {"type":"choice","default":"ask","choices":[["ask","Ask before allowing"],["deny","Block all website permissions"]],"label":"Website permission policy","description":"Permission grants last for this AWE session. Blocking takes precedence over individual choices."},
+    "mediaPermission": {"type":"choice","default":"ask","choices":[["ask","Ask"],["deny","Block"]],"label":"Camera and microphone","description":"Control requests from embedded websites."},
+    "locationPermission": {"type":"choice","default":"ask","choices":[["ask","Ask"],["deny","Block"]],"label":"Location access","description":"Control requests for the device's location."},
+    "notificationPermission": {"type":"choice","default":"ask","choices":[["ask","Ask"],["deny","Block"]],"label":"Website notifications","description":"Control notification permission requests."},
+    "clipboardPermission": {"type":"choice","default":"ask","choices":[["ask","Ask"],["deny","Block"]],"label":"Website clipboard access","description":"Control privileged clipboard permission requests."}
+  },
+  "workspace": {
+    "sidebarCollapsed": {"type":"boolean","default":false,"label":"Collapse navigation sidebar","description":"Keep icons visible and give workbenches more horizontal space."},
+    "confirmQuit": {"type":"boolean","default":true,"label":"Confirm quitting with active jobs","description":"Desktop asks before interrupting running jobs and interactive sessions. Active backup operations always prevent quitting."}
+  }
+}

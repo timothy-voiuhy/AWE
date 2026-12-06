@@ -179,7 +179,6 @@ test('page options share the first control row on narrow desktop', async ({ page
 
   for (const [route, row] of [
     ['browser', '.browser-toolbar > select'],
-    ['pipeline', '.pipeline-commandbar > button:first-child'],
     ['ai', '.ai-sidebar > header'],
     ['results', '.results-toolbar > select'],
     ['network/evidence', '.evidence-toolbar > div:first-child'],

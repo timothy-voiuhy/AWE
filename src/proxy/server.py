@@ -62,11 +62,13 @@ class ProxyServer:
         upstream_proxy: str | None = None,
         proxy_username: str = "",
         proxy_password: str = "",
+        http3: bool | None = None,
     ) -> None:
         self._host     = host
         self._port     = port
         self._ca        = CertificateAuthority()
-        self._upstream  = UpstreamClient(upstream_proxy=upstream_proxy)
+        self._http3 = os.environ.get("AWE_PROXY_HTTP3", "true").lower() not in {"0", "false", "no"} if http3 is None else http3
+        self._upstream  = UpstreamClient(upstream_proxy=upstream_proxy, http3=self._http3)
         if bool(proxy_username) != bool(proxy_password):
             raise ValueError("AWE_PROXY_USERNAME and AWE_PROXY_PASSWORD must be configured together")
         self._proxy_username = proxy_username
@@ -76,6 +78,9 @@ class ProxyServer:
         self._rules     = RulesEngine()
         self._intercept = InterceptGate()
         self._server: asyncio.Server | None     = None
+        self._quic_server = None
+        self._cleaned = False
+        self._ready = False
         self._control: ControlServer | None     = None
         self._settings = {"paused": False, "capture_enabled": True, "capture_patterns": ["."],
                           "intercept_enabled": False, "intercept_patterns": [], "log_level": "INFO"}
@@ -92,6 +97,7 @@ class ProxyServer:
         self._active   = 0
         self._maintenance = False
         self._tasks:   set[asyncio.Task]        = set()   # all live connection tasks
+        self._handlers = {}
 
     # ── public API ─────────────────────────────────────────────────────────────
 
@@ -106,6 +112,7 @@ class ProxyServer:
             intercept=self._intercept,
             maintenance_fn=self.maintenance,
             status_fn=self.status, settings_fn=self.update_settings, logs_fn=self._logs.snapshot,
+            disconnect_project_fn=self.disconnect_project,
         )
         await self._control.start()
 
@@ -119,14 +126,27 @@ class ProxyServer:
         )
 
         self._port = self._server.sockets[0].getsockname()[1]
+        if self._http3:
+            from aioquic.asyncio import serve
+            from functools import partial
+            from proxy._http3 import H3ProxyProtocol
+            try:
+                self._quic_server = await serve(self._host, self._port,
+                    configuration=self._ca.quic_configuration(os.environ.get("AWE_PROXY_HTTP3_HOSTNAME", "localhost")),
+                    create_protocol=partial(H3ProxyProtocol, owner=self), retry=True)
+            except BaseException:
+                self._server.close()
+                await self._cleanup()
+                raise
         log.info("Proxy listening on %s:%d", self._host, self._port)
         log.info("Control socket on port %d", self._control.port)
+        self._ready = True
 
-        async with self._server:
-            await self._server.serve_forever()
-
-        # Reached after stop() cancels serve_forever()
-        await self._cleanup()
+        try:
+            async with self._server:
+                await self._server.serve_forever()
+        finally:
+            await self._cleanup()
 
     async def maintenance(self, enabled: bool) -> None:
         self._maintenance = enabled
@@ -140,12 +160,42 @@ class ProxyServer:
             await asyncio.to_thread(self._traffic.flush)
             await asyncio.to_thread(self._ws_store.flush)
 
+    async def disconnect_project(self, project_id: str, routing_scope: str = "") -> int:
+        from egress.policy import scope_affects
+        tasks = [task for task, handler in self._handlers.items() if handler._project_id == project_id and scope_affects(routing_scope, getattr(handler, '_routing_scope', ''))]
+        for task in tasks:
+            handler = self._handlers[task]
+            transport = getattr(getattr(handler, '_writer', None), 'transport', None)
+            if transport:
+                transport.abort()
+            task.cancel()
+        if tasks:
+            _, pending = await asyncio.wait(tasks, timeout=3)
+            if pending:
+                raise TimeoutError("Some proxy connections could not be closed. Retry the routing change.")
+        async with asyncio.timeout(3):
+            if routing_scope:
+                await self._upstream.close_project(project_id, routing_scope)
+            else:
+                await self._upstream.close_project(project_id)
+        return len(tasks)
+
     async def stop(self) -> None:
         log.info("Proxy shutting down")
+        self._ready = False
+        if self._quic_server is not None:
+            self._quic_server.close()
+            self._quic_server = None
         if self._server is not None:
             self._server.close()      # wakes serve_forever()
 
     async def _cleanup(self) -> None:
+        if self._cleaned:
+            return
+        self._cleaned = True
+        if self._quic_server is not None:
+            self._quic_server.close()
+            self._quic_server = None
         # Cancel every in-flight connection task and wait for it to finish
         if self._tasks:
             for task in list(self._tasks):
@@ -198,16 +248,13 @@ class ProxyServer:
         self._accepted += 1
         self._active += 1
         try:
-            handler = ConnectionHandler(
-                reader, writer, self._ca, self._upstream,
-                self._traffic, self._ws_store,
-                self._rules, self._intercept,
-                self._proxy_username, self._proxy_password,
-            )
+            handler = self._new_handler(reader, writer)
+            self._handlers[task] = handler
             await handler.handle()
         except asyncio.CancelledError:
             pass   # clean shutdown — swallow so the task ends without noise
         finally:
+            self._handlers.pop(task, None)
             self._active -= 1
             try:
                 writer.close()
@@ -215,9 +262,15 @@ class ProxyServer:
             except Exception:
                 pass
 
+    def _new_handler(self, reader, writer):
+        return ConnectionHandler(reader, writer, self._ca, self._upstream,
+            self._traffic, self._ws_store, self._rules, self._intercept,
+            self._proxy_username, self._proxy_password)
+
     def status(self) -> dict:
         return {"settings": dict(self._settings), "stats": self._stats(),
-                "listener": {"host": self._host, "port": self._port},
+                "listener": {"host": self._host, "port": self._port,
+                             "http3": self._quic_server is not None, "protocols": ["HTTP/1.1", "HTTP/2"] + (["HTTP/3"] if self._quic_server is not None else [])},
                 "started_at": self._started_at, "maintenance": self._maintenance}
 
     async def update_settings(self, patch: dict) -> dict:

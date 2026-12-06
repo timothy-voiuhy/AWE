@@ -9,6 +9,8 @@ from pathlib import Path
 
 import httpx
 import websockets
+from urllib.parse import urlsplit
+from egress.policy import guarded, proxy_url, socket_for
 
 from .schemas import IntruderRequest, IntruderResult
 
@@ -42,11 +44,12 @@ class IntruderService:
             generated.append((row, url, body))
         return generated
 
+    @guarded
     async def run(self, request: IntruderRequest, cancel_event=None, progress=None) -> list[IntruderResult]:
         generated = self.generate_requests(request)
         if not generated: raise ValueError("No payload requests could be generated")
         semaphore = asyncio.Semaphore(request.concurrency)
-        async with httpx.AsyncClient(follow_redirects=request.follow_redirects, verify=True) as client:
+        async with httpx.AsyncClient(follow_redirects=request.follow_redirects, verify=True, proxy=proxy_url(), trust_env=False) as client:
             async def execute(sequence: int, used: list[str], url: str, body: str) -> IntruderResult:
               async with semaphore:
                 if cancel_event and cancel_event.is_set(): return None
@@ -99,11 +102,22 @@ class ProxyControlService:
 
 
 class WebSocketClientService:
+    @guarded
     async def send(self, url: str, message: str) -> str:
-        async with websockets.connect(url, open_timeout=10, close_timeout=5) as socket:
-            await socket.send(message)
-            try:
-                reply = await asyncio.wait_for(socket.recv(), timeout=10)
-            except asyncio.TimeoutError:
-                return ""
-            return reply.decode(errors="replace") if isinstance(reply, bytes) else reply
+        target = urlsplit(url)
+        sock = await socket_for(target.hostname, target.port or (443 if target.scheme == "wss" else 80))
+        options = {"sock": sock} if sock else {}
+        # websockets 15+ otherwise auto-detects environment proxy settings.
+        if int(websockets.__version__.split(".")[0]) >= 15:
+            options["proxy"] = None
+        try:
+            async with websockets.connect(url, open_timeout=30, close_timeout=5, **options) as connection:
+                await connection.send(message)
+                try:
+                    reply = await asyncio.wait_for(connection.recv(), timeout=30)
+                except asyncio.TimeoutError:
+                    return ""
+                return reply.decode(errors="replace") if isinstance(reply, bytes) else reply
+        finally:
+            if sock:
+                sock.close()

@@ -1,5 +1,6 @@
 FROM golang:1.26-alpine AS builder
 
+ENV GOTOOLCHAIN=auto
 RUN go install github.com/sa7mon/s3scanner@latest
 
 FROM alpine:3.22

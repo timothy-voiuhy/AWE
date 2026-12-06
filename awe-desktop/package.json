@@ -15,6 +15,7 @@
     "package": "node scripts/package.cjs",
     "smoke:packaged": "node scripts/smoke.cjs",
     "test:smoke": "node tests/development-smoke.cjs",
+    "test:settings": "node tests/settings-smoke.cjs",
     "test:comparer": "node tests/comparer-smoke.cjs",
     "test:decoder": "node tests/decoder-smoke.cjs",
     "test:backups": "node tests/backup-smoke.cjs",

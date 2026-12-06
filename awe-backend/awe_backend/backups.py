@@ -18,8 +18,9 @@ import threading
 import time
 import zipfile
 from datetime import datetime, timezone
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from pathlib import Path, PurePosixPath
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from bson import BSON, ObjectId, json_util
 from pymongo import MongoClient
@@ -94,6 +95,26 @@ def remap_references(value, ids):
     if isinstance(value, list):
         return [remap_references(v, ids) for v in value]
     return value
+
+
+def remap_model_links(document, old_id, new_id, ids):
+    """Rewrite explicit AWE links without replacing arbitrary labels or URLs."""
+    if not isinstance(document, dict) or document.get('format') != 'awe-model':
+        return
+    scene = document.get('scene', {})
+    elements = list(scene.get('elements', []))
+    for item in scene.get('libraryItems', []):
+        elements.extend(item.get('elements', []))
+    prefix = f'/projects/{old_id}'
+    for element in elements:
+        link = element.get('link')
+        if not isinstance(link, str):
+            continue
+        parsed = urlsplit(link)
+        if parsed.scheme or parsed.netloc or not (parsed.path == prefix or parsed.path.startswith(prefix + '/')):
+            continue
+        query = urlencode([(key, str(ids.get(value, value))) for key, value in parse_qsl(parsed.query, keep_blank_values=True)])
+        element['link'] = urlunsplit(('', '', f'/projects/{new_id}' + parsed.path[len(prefix):], query, parsed.fragment))
 
 
 class BackupService:
@@ -199,13 +220,15 @@ class BackupService:
         manifest['collections'].append(entry)
 
     def export(self, project_id=None, database=None):
-        with LOCK, self.exclusive():
+        with LOCK, self.exclusive(), ExitStack() as snapshots:
             if project_id:
                 source = self.store.project_dir(project_id)
                 if (source / '.awe-notebook').exists():
                     from .notebook import NotebookStore
-                    with NotebookStore(source).snapshot():
-                        return self._export(project_id, database)
+                    snapshots.enter_context(NotebookStore(source).snapshot())
+                if (source / '.awe-models').exists():
+                    from .models_store import ModelStore
+                    snapshots.enter_context(ModelStore(source).snapshot())
             return self._export(project_id, database)
 
     def _export(self, project_id=None, database=None):
@@ -238,6 +261,11 @@ class BackupService:
                         for key in ('api_key', 'api_key_enc', 'api_key_configured'):
                             values.pop(key, None)
                         target.write_text(json.dumps(values))
+                    elif file.name == '.awe-routing.json':
+                        # Transfer intent, never a live gateway socket or Docker identity.
+                        from egress.policy import portable
+                        values = json.loads(file.read_text())
+                        target.write_text(json.dumps(portable(values)))
                     else:
                         shutil.copyfile(file, target)
                     manifest['files'].append({'path': member, 'size': target.stat().st_size, 'sha256': digest(target)})
@@ -437,11 +465,16 @@ class BackupService:
                 for file in source.rglob('*.json'):
                     try:
                         data = remap_references(remap(json.loads(file.read_text()), old_id, new_id, paths), reference_ids)
+                        if '.awe-models' in file.relative_to(source).parts:
+                            remap_model_links(data, old_id, new_id, reference_ids)
                     except (ValueError, UnicodeError):
                         continue
                     if file.name == '.awe-ai-settings.json' and isinstance(data, dict):
                         for key in ('api_key', 'api_key_enc', 'api_key_configured'):
                             data.pop(key, None)
+                    if file.name == '.awe-routing.json':
+                        from egress.policy import portable
+                        data = portable(data)
                     if file.name in ('.awe-sessions.json', '.awe-ai-approvals.json') and isinstance(data, list):
                         for row in data:
                             if isinstance(row, dict) and row.get('status') in ACTIVE | {'pending', 'approved'}:

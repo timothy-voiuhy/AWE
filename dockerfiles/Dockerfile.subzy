@@ -2,6 +2,7 @@ FROM golang:1.24-alpine AS builder
 RUN apk add --no-cache git
 RUN git clone --depth 1 https://github.com/LukaSikic/subzy.git /subzy
 WORKDIR /subzy
+ENV GOTOOLCHAIN=auto
 RUN go build -o /go/bin/subzy .
 
 FROM alpine:3.19

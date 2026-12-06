@@ -22,6 +22,7 @@ async function main() {
   const python = path.join(directory, 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
   execFileSync(python, ['-m', 'ensurepip'], { stdio: 'inherit' })
   execFileSync(python, ['-m', 'pip', 'install', path.resolve(__dirname, '../../awe-backend')], { stdio: 'inherit' })
+  execFileSync(python, ['-m', 'playwright', 'install', 'chromium'], { stdio: 'inherit', env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: path.join(directory, 'browsers') } })
   fs.writeFileSync(path.join(directory, 'python-dependencies.txt'), execFileSync(python, ['-m', 'pip', 'freeze']))
   fs.writeFileSync(path.join(directory, 'runtime-lock.json'), JSON.stringify({ target, release: metadata.tag_name, asset: asset.name, sha256: sha }, null, 2))
   // Preserve the Python distribution's licenses and dependency package metadata.

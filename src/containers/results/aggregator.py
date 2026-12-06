@@ -156,7 +156,7 @@ def load_from_session(session_id: str, repo) -> dict[str, CategoryResults]:
 
 
 def load_from_project(repo) -> dict[str, CategoryResults]:
-    """Load all results across every session in the project — every pipeline run
+    """Load all results across every session in the project — every recorded execution
     plus the persistent proxy-traffic pseudo-session (SiteMap/proxy-derived crawl,
     params, etc.) — merged into one view. Unlike `load_from_session`, the same
     result can appear in more than one session's Mongo documents (e.g. a parameter

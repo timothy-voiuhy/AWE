@@ -3,7 +3,7 @@ Scope model for AWE.
 
 ScopeConfig is the single source of truth for what is in/out of scope
 for a given project.  It is stored in MongoDB (via AweRepository) and
-read by the SiteMap, the pipeline executor, and the proxy traffic filter.
+read by the SiteMap, transform execution, and the proxy traffic filter.
 
 Entry types
 -----------

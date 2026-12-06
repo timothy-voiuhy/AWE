@@ -1,0 +1,23 @@
+:root { --workspace-line:var(--awe-border);--workspace-soft-line:var(--awe-border-soft);--workspace-muted:var(--awe-muted);--workspace-blue:var(--awe-accent);font-family:var(--font-ui);color:var(--awe-text);background:var(--awe-bg) }
+body { background:var(--awe-bg);color:var(--awe-text) }
+body,button,input,select,textarea { font-family:var(--font-ui) }
+code:not(.excalidraw *),pre:not(.excalidraw *),kbd,samp,textarea:not(.excalidraw *),.cm-editor .cm-scroller,.comparer-input-panel textarea,.comparer-diff code { font-family:var(--font-mono)!important }
+pre:not(.excalidraw *),textarea:not(.excalidraw *),.cm-editor .cm-scroller,.comparer-diff code,.decoder-output pre { font-size:var(--editor-font-size)!important;line-height:var(--editor-line-height)!important }
+.cm-editor { color:var(--awe-text)!important;background:var(--awe-bg)!important }
+.cm-editor .cm-gutters { color:var(--awe-subtle)!important;background:var(--awe-sidebar)!important;border-color:var(--awe-border)!important }
+.cm-editor .cm-cursor { border-left-color:var(--awe-text)!important }
+.cm-editor .cm-panels,.cm-editor .cm-tooltip { background:var(--awe-raised)!important;color:var(--awe-text)!important;border-color:var(--awe-border)!important }
+.cm-editor .cm-selectionBackground { background:var(--awe-selection)!important }
+[data-awe-theme=light] .sidebar nav a img { filter:grayscale(1) brightness(0) invert(.3) }
+[data-awe-theme=light] .sidebar nav a.active img { filter:grayscale(1) brightness(0) invert(.15) }
+[data-awe-density=comfortable] :is(table td,table th) { padding-top:var(--awe-row-padding);padding-bottom:var(--awe-row-padding) }
+[data-awe-motion=reduce] *,[data-awe-motion=reduce] *::before,[data-awe-motion=reduce] *::after { animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important }
+
+.target-address,.target-address small,.method-badge,.target-notes-editor,.diff-panel,.http-message-title small {font-family:var(--font-mono)!important}
+.route-content>.app-settings-page {min-height:0!important;height:var(--awe-vh,100dvh)!important}
+.route-content:has(>.app-settings-page){height:var(--awe-vh,100dvh);min-height:0;overflow:hidden}
+.route-content>.app-settings-page{flex:none!important}
+.comparer-output table{font-family:var(--font-mono)!important;font-size:var(--editor-font-size)!important;line-height:var(--editor-line-height)!important}
+
+/* Canvas coordinates and drawing typography are independent of application scaling. */
+.model-canvas{zoom:calc(1 / var(--awe-ui-scale,1));width:calc(100% * var(--awe-ui-scale,1));height:calc(100% * var(--awe-ui-scale,1))}

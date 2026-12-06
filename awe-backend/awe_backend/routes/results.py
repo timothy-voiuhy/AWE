@@ -4,7 +4,8 @@ from ..projects import ProjectNotFoundError
 from ..projects import ProjectStore
 from ..repositories import LegacyRepositoryFactory
 from ..schemas import ResultActionInput
-from ..schemas import StoredResult
+from ..schemas import StoredResult, ScanSession, SessionToolRun
+from fastapi import Response, status
 from fastapi import Depends
 from fastapi import HTTPException
 from pymongo.errors import PyMongoError
@@ -131,3 +132,72 @@ def delete_stored_result(
     if not deleted:
         raise HTTPException(status_code=404, detail="Result not found")
     return {"category": payload.category, "result_key": payload.result_key, "deleted_count": deleted}
+
+
+@router.get(
+    "/projects/{project_id}/sessions",
+    response_model=list[ScanSession],
+    tags=["results"],
+)
+def list_scan_sessions(
+    project_id: str,
+    limit: int = 50,
+    store: ProjectStore = Depends(get_project_store),
+    repositories: LegacyRepositoryFactory = Depends(get_repository_factory),
+) -> list[ScanSession]:
+    limit = max(1, min(limit, 200))
+    try:
+        repository = repositories(store.project_dir(project_id))
+        sessions = repository.list_sessions(limit)
+    except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Project not found") from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return [ScanSession.model_validate(item) for item in sessions]
+
+
+@router.get(
+    "/projects/{project_id}/sessions/{session_id}/tool-runs",
+    response_model=list[SessionToolRun],
+    tags=["results"],
+)
+def list_session_tool_runs(
+    project_id: str,
+    session_id: str,
+    store: ProjectStore = Depends(get_project_store),
+    repositories: LegacyRepositoryFactory = Depends(get_repository_factory),
+) -> list[SessionToolRun]:
+    try:
+        repository = repositories(store.project_dir(project_id))
+        session = repository.get_session(session_id)
+        rows = repository.get_tool_runs(session_id) if session else []
+    except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Project not found") from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    if not session:
+        raise HTTPException(status_code=404, detail="Scan session not found")
+    return [SessionToolRun.model_validate(row) for row in rows]
+
+
+@router.delete(
+    "/projects/{project_id}/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["results"],
+)
+def delete_scan_session(
+    project_id: str,
+    session_id: str,
+    store: ProjectStore = Depends(get_project_store),
+    repositories: LegacyRepositoryFactory = Depends(get_repository_factory),
+) -> Response:
+    try:
+        repository = repositories(store.project_dir(project_id))
+        if not repository.get_session(session_id):
+            raise HTTPException(status_code=404, detail="Scan session not found")
+        repository.delete_session(session_id)
+    except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Project not found") from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -41,7 +41,7 @@ export default function ProxyPage() {
     <section className="proxy-metrics" aria-label="Proxy statistics">
       {[['Active connections', 'active_connections'], ['Observed HTTP requests', 'observed_requests'], ['Stored HTTP captures', 'captured_requests'], ['Pending interception', 'pending_intercepts'], ['Capture queues · HTTP / WS', 'capture_queue_depth'], ['HTTP storage errors / drops', 'storage_errors']].map(([label, key]) => <article key={key}><span>{label}</span><strong>{online ? key === 'storage_errors' ? `${stats[key] || 0} / ${stats.dropped_requests || 0}` : key === 'capture_queue_depth' ? `${stats[key] || 0} / ${stats.websocket_queue_depth || 0}` : (stats[key] || 0).toLocaleString() : '—'}</strong></article>)}
     </section>
-    <div className="proxy-run-note muted">Counters and controls apply to the current proxy run.{status.data?.started_at ? ` Started ${clock(new Date(status.data.started_at * 1000).toISOString())}.` : ''}</div>
+    <div className="proxy-run-note muted">Counters and controls apply to the current proxy run.{status.data?.listener?.protocols?.length ? ` Protocols: ${status.data.listener.protocols.join(' · ')}.` : ''}{status.data?.started_at ? ` Started ${clock(new Date(status.data.started_at * 1000).toISOString())}.` : ''}</div>
     <nav className="proxy-tabs" aria-label="Proxy sections">{tabs.map(value => <button key={value} aria-current={tab === value ? 'page' : undefined} onClick={() => setParams(value === 'activity' ? {} : { tab: value })}>{value === 'intercept' ? 'Intercept queue' : value[0].toUpperCase() + value.slice(1)}</button>)}</nav>
     <section className="proxy-content">
       {tab === 'activity' && <Activity />}
@@ -52,21 +52,58 @@ export default function ProxyPage() {
   </main>
 }
 
+const ACTIVITY_PAGE_SIZE = 20
+
 function Activity() {
   const [project, setProject] = useState(''), [search, setSearch] = useState(''), [selected, setSelected] = useState('')
   const [live, setLive] = useState(true)
+  const [cursors, setCursors] = useState(['']), [page, setPage] = useState(0)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.listProjects })
-  const traffic = useQuery({ queryKey: ['proxy', 'activity', project], queryFn: () => proxyApi.activity(project), refetchInterval: live ? 2000 : false })
-  const detail = useQuery({ queryKey: ['proxy', 'capture', selected], queryFn: () => proxyApi.capture(selected), enabled: Boolean(selected) })
-  const rows = (traffic.data || []).filter(row => `${row.method} ${row.host}${row.path} ${row.status_code}`.toLowerCase().includes(search.toLowerCase()))
+  const traffic = useQuery({
+    queryKey: ['proxy', 'activity', project, search, cursors[page]],
+    queryFn: () => proxyApi.activityPage(project, search, cursors[page]),
+    refetchInterval: live && page === 0 ? 2000 : false,
+  })
+  const rows = traffic.data?.items || []
+  function resetPages() { setCursors(['']); setPage(0); setSelected('') }
+  function nextPage() {
+    const cursor = traffic.data?.next_cursor
+    if (!cursor) return
+    setCursors(current => [...current.slice(0, page + 1), cursor])
+    setPage(current => current + 1)
+  }
   return <div className="proxy-activity">
-    <div className="proxy-toolbar"><label>Project<select value={project} onChange={event => { setProject(event.target.value); setSelected('') }}><option value="">All projects and devices</option><option value="unassigned">Unassigned / external devices</option>{projects.data?.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label>Filter activity<input placeholder="Host, path, method or status" value={search} onChange={event => setSearch(event.target.value)} /></label><button onClick={() => setLive(value => !value)}>{live ? 'Pause updates' : 'Resume updates'}</button><button disabled={traffic.isFetching} onClick={() => void traffic.refetch()}>Refresh activity</button><small className="muted">Latest 200 stored HTTP captures</small></div>
-    {traffic.isError && <p className="error" role="alert">{traffic.error.message}</p>}
-    <div className={`proxy-activity-split ${selected ? 'has-selection' : ''}`}>
-      <div className="proxy-table-scroll"><table><thead><tr><th>Method</th><th>Host</th><th>Path</th><th>Time</th><th>Status</th><th>Source</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} className={selected === row.id ? 'selected' : ''}><td>{row.method}</td><td title={row.host}>{row.host}</td><td><button className="proxy-path" title={row.request.url ? String(row.request.url) : row.path} aria-pressed={selected === row.id} onClick={() => setSelected(row.id)}>{row.path}</button></td><td><time dateTime={row.timestamp}>{clock(row.timestamp)}</time></td><td>{row.status_code}</td><td>{row.tool_source || 'Browser / device'}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">{traffic.isPending ? 'Loading captures…' : 'No matching HTTP captures. Route a browser or device through the proxy with capture enabled.'}</p>}</div>
-      {selected && <section className="proxy-inspector" aria-label="Capture details"><header><strong>Request / response</strong><button aria-label="Close capture details" onClick={() => setSelected('')}>×</button></header>{detail.isPending && <p>Loading messages…</p>}{detail.isError && <p className="error">{detail.error.message}</p>}{detail.data && <div className="proxy-message-pair"><HttpMessageView label="Proxy request" value={serializeMessage(detail.data.request)} /><HttpMessageView label="Proxy response" value={serializeMessage(detail.data.response)} /></div>}</section>}
+    <div className="proxy-toolbar">
+      <label>Project<select value={project} onChange={event => { setProject(event.target.value); resetPages() }}><option value="">All projects and devices</option><option value="unassigned">Unassigned / external devices</option>{projects.data?.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+      <label>Filter activity<input maxLength={200} placeholder="Host, path, method or status" value={search} onChange={event => { setSearch(event.target.value); resetPages() }} /></label>
+      <button onClick={() => setLive(value => !value)}>{live ? 'Pause updates' : 'Resume updates'}</button>
+      <button disabled={traffic.isFetching} onClick={() => void traffic.refetch()}>Refresh activity</button>
     </div>
+    {traffic.isError && <p className="error" role="alert">{traffic.error.message}</p>}
+    <div className="proxy-table-scroll"><table aria-label="Proxy traffic"><thead><tr><th>Method</th><th>Host</th><th>Path</th><th>Time</th><th>Status</th><th>Source</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} className={selected === row.id ? 'selected' : ''}><td>{row.method}</td><td title={row.host}>{row.host}</td><td><button className="proxy-path" title={row.request.url ? String(row.request.url) : row.path} aria-haspopup="dialog" onClick={() => setSelected(row.id)}>{row.path}</button></td><td><time dateTime={row.timestamp}>{clock(row.timestamp)}</time></td><td>{row.status_code}</td><td>{row.tool_source || 'Browser / device'}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">{traffic.isPending ? 'Loading captures…' : 'No matching HTTP captures. Route a browser or device through the proxy with capture enabled.'}</p>}</div>
+    <nav className="proxy-pagination" aria-label="Traffic pages">
+      <span role="status">Page {page + 1}{rows.length ? ` · ${page * ACTIVITY_PAGE_SIZE + 1}–${page * ACTIVITY_PAGE_SIZE + rows.length}` : ''} · 20 per page</span>
+      <button type="button" aria-label="Previous traffic page" title="Previous page" disabled={page === 0 || traffic.isFetching} onClick={() => setPage(current => current - 1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>
+      <button type="button" aria-label="Next traffic page" title="Next page" disabled={!traffic.data?.next_cursor || traffic.isFetching} onClick={nextPage}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
+    </nav>
+    {selected && <CaptureDialog id={selected} onClose={() => setSelected('')} />}
   </div>
+}
+
+function CaptureDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const detail = useQuery({ queryKey: ['proxy', 'capture', id], queryFn: () => proxyApi.capture(id) })
+  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal() }, [])
+  return <dialog ref={dialog} className="proxy-capture-dialog" aria-label="Capture details" onClose={onClose} onClick={event => {
+    if (event.target !== event.currentTarget) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) event.currentTarget.close()
+  }}>
+    <header><div><h2>Request / response</h2>{detail.data && <p>{detail.data.method} {String(detail.data.request.url || detail.data.host + detail.data.path)}</p>}</div><button type="button" aria-label="Close capture details" autoFocus onClick={() => dialog.current?.close()}>×</button></header>
+    {detail.isPending && <p role="status">Loading messages…</p>}
+    {detail.isError && <p className="error" role="alert">{detail.error.message}</p>}
+    {detail.data && <div className="proxy-message-pair"><HttpMessageView label="Proxy request" value={serializeMessage(detail.data.request)} /><HttpMessageView label="Proxy response" value={serializeMessage(detail.data.response)} /></div>}
+  </dialog>
 }
 
 function Controls({ settings, busy, apply }: { settings: ProxySettings; busy: boolean; apply: (patch: Partial<ProxySettings>) => void }) {

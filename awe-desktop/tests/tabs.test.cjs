@@ -28,6 +28,19 @@ test('restored tabs discard stale errors and loading flags and use the default s
   assert.equal(tabs.rows.get('named').context, 'signed-in')
 })
 
+test('changing one tab routing closes and rebuilds only that tab', async t => {
+  const tabs=fixture(t,[{id:'one',project_id:'project',context:'default',url:'https://example.test'},{id:'two',project_id:'project',context:'default',url:'https://other.test'}])
+  const closed=[], rebuilt=[]
+  tabs.extensions.detach=()=>{}
+  for(const id of ['one','two']) tabs.views.set(id,{webContents:{getURL:()=>`https://${id}.test`,isDestroyed:()=>false,close:()=>closed.push(id)}})
+  tabs.view=async row=>{row.routing_mode='tor';rebuilt.push(row.id);return {webContents:{}}}
+  await tabs.refreshRouting('project','one')
+  assert.deepEqual(closed,['one'])
+  assert.deepEqual(rebuilt,['one'])
+  assert.equal(tabs.rows.get('one').routing_mode,'tor')
+  assert.ok(tabs.views.has('two'))
+})
+
 test('cancelled navigations do not replace the state of the current load with an error', t => {
   const tabs = fixture(t), row = tabs.rows.get('tab')
   row.loading = true
@@ -85,6 +98,35 @@ test('bare addresses are normalized before scope checks and native navigation', 
   assert.equal(navigations.length,2)
 })
 
+test('out-of-scope sites load on every visit while retaining their scope classification', async t => {
+  const tabs = fixture(t), navigations = [], scopeChecks = []
+  tabs.views.set('tab', {webContents:{loadURL:async url => navigations.push(url)}})
+  tabs.api = async (route, method, body) => {
+    assert.equal(route, '/desktop/scope/project')
+    assert.equal(method, 'POST')
+    scopeChecks.push(body.url)
+    return {in_scope:new URL(body.url).hostname === 'example.test'}
+  }
+  for (const [address, expected] of [
+    ['google.com', false],
+    ['https://google.com/search?q=awe', false],
+    ['https://example.test/', true],
+    ['google.com', false],
+  ]) {
+    const row = await tabs.navigate('project', 'tab', address)
+    assert.equal(row.in_scope, expected)
+    assert.equal(row.error, '')
+    assert.equal(JSON.parse(fs.readFileSync(tabs.file))[0].in_scope, expected)
+  }
+  assert.deepEqual(navigations, scopeChecks)
+  assert.equal(navigations.length, 4)
+  await assert.rejects(tabs.navigate('other-project', 'tab', 'google.com'), /Browser tab not found/)
+  for (const address of ['file:///etc/passwd', 'javascript:alert(1)', 'https://user:pass@google.com/']) {
+    await assert.rejects(tabs.navigate('project', 'tab', address))
+  }
+  assert.equal(navigations.length, 4)
+})
+
 test('a stale positioning request after closing a tab does not resurrect it or report an error', async t => {
   const tabs = fixture(t)
   tabs.close('project','tab')
@@ -102,6 +144,20 @@ test('extension removal callbacks see a closed tab only after it leaves the tab 
   tabs.extensions.detach = value => { assert.equal(value,contents);assert.equal(tabs.rows.has('tab'),false);assert.equal(tabs.views.has('tab'),false) }
   tabs.close('project','tab')
   assert.equal(closed,1)
+})
+
+test('duplicate close requests are harmless while another project cannot close a live tab', t => {
+  const tabs = fixture(t)
+  let closes = 0, cleanups = 0
+  tabs.api = async () => { cleanups++ }
+  tabs.views.set('tab',{webContents:{isDestroyed:() => false,close:() => { closes++ }}})
+  tabs.extensions.detach = () => tabs.close('project','tab')
+  assert.throws(() => tabs.close('other-project','tab'),/Browser tab not found/)
+  assert.equal(tabs.rows.has('tab'),true)
+  tabs.close('project','tab')
+  tabs.close('project','tab')
+  assert.equal(closes,1)
+  assert.equal(cleanups,1)
 })
 
 test('downloads configure the native save prompt before returning and report the selected filename', t => {

@@ -5,7 +5,6 @@ import { draftOperation, type NoteDraft } from './drafts'
 import { noteInput, notesApi, type Attachment, type Note, type NoteInput, type NoteSummary } from './client'
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor'
 import { NotePreview } from './NotePreview'
-import { JsonAttachmentDialog } from './JsonAttachmentDialog'
 import { NoteProperties } from './NoteProperties'
 import { fitsNote, jsonAttachmentInSelection, MAX_JSON_BYTES } from './json'
 import { headingId, markdownHeadings, relativePath } from './links'
@@ -13,6 +12,7 @@ import { headingId, markdownHeadings, relativePath } from './links'
 export interface NoteEditorHandle { flush: () => Promise<Note>; current: () => NoteInput }
 interface Props {
   projectId: string; initialHeading?: string; note: Note; notes: NoteSummary[]; attachments: Attachment[]
+  onOpenJson: (attachment: Attachment) => void
   onSaved: (note: Note) => void; onOpen: (id: string, heading?: string) => void; onMissing: (target: string) => void
   onAction: (action: 'rename' | 'duplicate' | 'trash' | 'history' | 'export' | 'template') => void
   onSaveCopy: (values: NoteInput) => void; onReload: () => void; onAttachments: () => void
@@ -24,7 +24,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, Props>(function NoteEdito
   const [status, setStatus] = useState('Saved')
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
-  const [jsonAttachment, setJsonAttachment] = useState<Attachment | null>(null)
   const [conflict, setConflict] = useState(false)
   const [mode, setMode] = useStoredState<'edit' | 'split' | 'read'>(`awe-notebook-mode:${projectId}`, 'split', value => ['edit', 'split', 'read'].includes(String(value)))
   const [inspector, setInspector] = useStoredState(`awe-notebook-inspector:${projectId}`, true)
@@ -118,7 +117,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, Props>(function NoteEdito
     catch (error) {
       const selection = editor.current?.selection()
       const attachment = selection && jsonAttachmentInSelection(draftRef.current.content, selection.from, selection.to, draftRef.current.folder, attachments)
-      if (attachment) { setFeedback(''); setJsonAttachment(attachment); return }
+      if (attachment) { setFeedback(''); props.onOpenJson(attachment); return }
       setFeedback(`Could not format JSON: ${(error as Error).message}. Select valid JSON, place the cursor inside its code block, or select a JSON attachment link.`)
     }
   }
@@ -134,10 +133,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, Props>(function NoteEdito
     {feedback && <div className="note-json-feedback" role="status">{feedback}<button aria-label="Dismiss JSON message" onClick={() => setFeedback('')}>×</button></div>}
     {error && <div className="note-save-error" role="alert"><p>{error}</p><button onClick={() => void flush().catch(() => {})}>Retry save</button><button onClick={() => onSaveCopy(draftRef.current)}>Save edits as new note</button><button onClick={async () => { if (confirm('Discard these local edits and load the saved note?')) { clearTimeout(timer.current); await saving.current?.catch(() => {}); dirty.current = false; await draftOperation(key, null).catch(() => {}); onReload() } }}>Reload saved version</button></div>}
     <div className={`note-editor-columns ${inspector ? 'with-inspector' : ''}`}><div className={`note-writing-area note-mode-${mode}`}>
-      {!ready ? <p className="muted">Loading note…</p> : <>{mode !== 'read' && <MarkdownEditor ref={editor} value={draft.content} onChange={content => change({ ...draftRef.current, content })} onSave={() => void flush().catch(() => {})} notes={notes} onFiles={files => void attach(files)} onLargeJson={content => void attach([new File([content], `pasted-json-${Date.now()}.json`, { type: 'application/json' })], true)} />}{mode !== 'edit' && <NotePreview note={{ ...note, ...draft }} notes={notes} attachments={attachments} projectId={projectId} onOpen={open} onMissing={onMissing} onContentChange={content => change({ ...draftRef.current, content })} />}</>}
+      {!ready ? <p className="muted">Loading note…</p> : <>{mode !== 'read' && <MarkdownEditor ref={editor} value={draft.content} onChange={content => change({ ...draftRef.current, content })} onSave={() => void flush().catch(() => {})} notes={notes} onFiles={files => void attach(files)} onLargeJson={content => void attach([new File([content], `pasted-json-${Date.now()}.json`, { type: 'application/json' })], true)} />}{mode !== 'edit' && <NotePreview note={{ ...note, ...draft }} notes={notes} attachments={attachments} projectId={projectId} onOpen={open} onMissing={onMissing} onOpenJson={props.onOpenJson} onContentChange={content => change({ ...draftRef.current, content })} />}</>}
     </div>{inspector && <aside className="note-inspector"><details open><summary>Properties</summary><NoteProperties value={draft} onChange={change} /></details><details open><summary>Outline <small>{headings.length}</small></summary>{headings.map((heading, index) => <button key={index} style={{ paddingLeft: 8 + heading.level * 6 }} onClick={() => open(note.id, heading.text)}>{heading.text}</button>)}{!headings.length && <p className="muted">Add headings to structure this note.</p>}</details><details open><summary>Backlinks <small>{backlinks.length}</small></summary>{backlinks.map(item => <button key={item.id} onClick={() => onOpen(item.id)}><b>{item.title}</b><small>{item.folder || 'Notebook'}</small></button>)}{!backlinks.length && <p className="muted">No notes link here yet.</p>}</details><details><summary>Outgoing links <small>{outgoing.length}</small></summary>{outgoing.map(link => <button key={link.target} className={link.target_id ? '' : 'note-missing-link'} onClick={() => link.target_id ? onOpen(link.target_id, link.heading) : onMissing(link.target)}>{link.label || link.target}{!link.target_id && <small>Create note</small>}</button>)}</details></aside>}</div>
     <footer className="note-statusbar"><span role="status" className={status === 'Not saved' ? 'error' : ''}>{status}</span><span>{words.toLocaleString()} words · {draft.content.length.toLocaleString()} characters</span><span>Markdown</span></footer>
-    {jsonAttachment && <JsonAttachmentDialog projectId={projectId} attachment={jsonAttachment} formatOnOpen onClose={() => setJsonAttachment(null)} />}
     <input ref={upload} type="file" hidden multiple onChange={event => { void attach(Array.from(event.target.files || [])); event.target.value = '' }} />
   </section>
 })

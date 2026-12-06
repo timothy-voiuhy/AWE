@@ -10,6 +10,29 @@ npm run dev
 The frontend runs at `http://localhost:4000`. The Vite development server
 proxies `/api` to the backend at `http://localhost:8001`.
 
+## Repeater redirects
+
+Repeater stops at redirects by default. **Follow redirect** sends the prepared
+next request; **Drop redirect** keeps the response and sends nothing further.
+Dropping does not undo requests that have already been sent.
+
+Use **Tab options → Automatically follow redirects** to follow a chain in one
+send. The redirect limit defaults to 10 and can be set from 1 to 20. These choices
+and the inspected exchange are saved with each tab. A stopped chain can continue
+after its limit is raised, without resending earlier requests.
+
+The **Redirect chain** selector shows each response. Expand **Sent request** to
+inspect the actual request for that exchange. **Load request** copies it into the
+editor for editing; it does not send it.
+
+Cookies carry across manual and automatic steps according to their domain, path,
+and Secure attributes. Redirects apply the appropriate method/body handling;
+Authorization, Proxy-Authorization, X-API-Key, and X-Auth-Token headers are removed
+when the origin changes. Every destination must
+remain in project scope. Loops, invalid destinations, exhausted limits, and later
+network failures preserve the last response for inspection. Response bodies and
+the accumulated response history are bounded to keep large chains manageable.
+
 ## Browser E2E test
 
 The Playwright suite runs against the local Docker Compose stack. From the

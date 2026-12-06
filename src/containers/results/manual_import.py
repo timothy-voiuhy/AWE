@@ -3,7 +3,7 @@
 Backs the Results page's "Import" button, letting subdomains or URL
 endpoints discovered outside AWE's own tools (another scanner's output, a
 scope document, etc.) be seeded directly into the Results page — and, since
-they land in the normal results collection, into scope-aware pipeline inputs
+they land in the normal results collection, into scope-aware transform inputs
 too — without having to run a container for them.
 """
 from __future__ import annotations

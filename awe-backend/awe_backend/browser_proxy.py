@@ -12,7 +12,9 @@ from contextlib import suppress
 
 
 class BrowserProxy:
-    def __init__(self, project_id: str, host: str, port: int, username: str, password: str):
+    def __init__(self, project_id: str, host: str, port: int, username: str, password: str, routing_scope: str = ''):
+        from egress.policy import validate_scope
+        self.routing_scope = validate_scope(routing_scope, internal=True)
         if any(c in project_id for c in "\r\n"):
             raise ValueError("Invalid browser project identifier")
         self.project_id = project_id
@@ -54,9 +56,11 @@ class BrowserProxy:
                 name, separator, _ = line.partition(":")
                 if not separator or line[:1].isspace():
                     raise ValueError("Invalid browser proxy header")
-                if name.lower() not in {"x-awe-project-id", "proxy-authorization"}:
+                if name.lower() not in {"x-awe-project-id", "proxy-authorization", "x-awe-routing-scope"}:
                     clean.append(line)
             clean.append(f"X-AWE-Project-ID: {self.project_id}")
+            if self.routing_scope:
+                clean.append(f'X-AWE-Routing-Scope: {self.routing_scope}')
             if self.authorization:
                 clean.append(f"Proxy-Authorization: {self.authorization}")
             initial = b""

@@ -3,7 +3,7 @@ import re
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AliasChoices, AnyHttpUrl, BaseModel, Field, TypeAdapter, field_validator, model_validator
 
 
 class HealthResponse(BaseModel):
@@ -128,56 +128,10 @@ class MethodologyDetail(MethodologyVulnerability):
     description: str = ""
 
 
-class PipelineStep(BaseModel):
-    tool_key: str
-    stage: int
-    condition: str
-    input_category: str | None
-    extra_params: dict = Field(default_factory=dict)
-
-
-class PipelineTemplate(BaseModel):
-    key: str
-    name: str
-    description: str
-    category: str
-    steps: list[PipelineStep]
-
-
-class PipelineRunCreate(BaseModel):
-    pipeline_key: str = Field(min_length=1, max_length=100)
-    params: dict = Field(default_factory=dict)
-    session_id: str = Field(default="", max_length=100)
-    tool_keys: list[str] = Field(default_factory=list, max_length=200)
-    approved: bool = False
-
-
-class PipelineEvent(BaseModel):
-    sequence: int
-    type: str
-    timestamp: datetime
-    data: dict = Field(default_factory=dict)
-
-
-class PipelineJob(BaseModel):
-    id: str
-    project_id: str
-    pipeline_key: str
-    status: Literal["queued", "running", "completed", "failed", "stopping", "stopped"]
-    created_at: datetime
-    started_at: datetime | None = None
-    completed_at: datetime | None = None
-    session_id: str = ""
-    progress_completed: int = 0
-    progress_total: int = 0
-    message: str = ""
-    events: list[PipelineEvent] = Field(default_factory=list)
-
-
 class ScanSession(BaseModel):
     id: str
-    pipeline_key: str
-    pipeline_name: str
+    source_key: str = Field(validation_alias=AliasChoices("source_key", "pipeline_key"))
+    name: str = Field(validation_alias=AliasChoices("name", "pipeline_name"))
     target: str
     status: str
     started_at: str
@@ -187,7 +141,7 @@ class ScanSession(BaseModel):
     out_of_scope: list[str] = Field(default_factory=list)
 
 
-class PipelineToolRun(BaseModel):
+class SessionToolRun(BaseModel):
     id: str
     session_id: str
     tool_key: str
@@ -549,15 +503,41 @@ class NetworkManualNode(BaseModel):
     data: dict = Field(default_factory=dict)
 
 
-class RepeaterRequest(BaseModel):
+class RepeaterRequestMessage(BaseModel):
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] = "GET"
     url: str = Field(min_length=1, max_length=4096)
     headers: dict[str, str] = Field(default_factory=dict)
     body: str = Field(default="", max_length=2_000_000)
+
+
+class RepeaterCookie(BaseModel):
+    name: str = Field(min_length=1, max_length=512)
+    value: str | None = Field(default="", max_length=8192)
+    domain: str = Field(max_length=512)
+    path: str = Field(default="/", max_length=2048)
+    secure: bool = False
+    expires: int | None = None
+    domain_specified: bool = False
+    domain_initial_dot: bool = False
+    path_specified: bool = True
+
+
+class RepeaterRequest(RepeaterRequestMessage):
     timeout_seconds: float = Field(default=20, ge=1, le=60)
+    follow_redirects: bool = False
+    max_redirects: int = Field(default=10, ge=1, le=20)
+    cookies: list[RepeaterCookie] = Field(default_factory=list, max_length=1000)
+    visited_requests: list[str] = Field(default_factory=list, max_length=21)
+
+    @field_validator("visited_requests")
+    @classmethod
+    def validate_visited_requests(cls, values: list[str]) -> list[str]:
+        if any(not re.fullmatch(r"[a-f0-9]{64}", value) for value in values):
+            raise ValueError("Invalid redirect history")
+        return values
 
 
-class RepeaterResponse(BaseModel):
+class RepeaterResponseMessage(BaseModel):
     status_code: int
     reason: str
     headers: dict[str, str]
@@ -566,12 +546,35 @@ class RepeaterResponse(BaseModel):
     body_truncated: bool = False
 
 
+class RepeaterExchange(RepeaterResponseMessage):
+    request: RepeaterRequestMessage
+
+
+class RepeaterResponse(RepeaterResponseMessage):
+    url: str = ""
+    request: RepeaterRequestMessage | None = None
+    request_elapsed_ms: int = 0
+    history: list[RepeaterExchange] = Field(default_factory=list)
+    redirect_request: RepeaterRequest | None = None
+    redirect_url: str = ""
+    redirect_status: Literal["none", "pending", "followed", "dropped", "blocked", "limit", "loop", "invalid", "error"] = "none"
+    redirect_message: str = ""
+
+
 class ProjectSettings(BaseModel):
     default_threads: int = Field(default=10, ge=1, le=500)
     default_rate_limit: int = Field(default=150, ge=1, le=10000)
     default_concurrency: int = Field(default=25, ge=1, le=500)
     proxy_port: int = Field(default=8080, ge=1, le=65535)
     upstream_proxy: str = Field(default="", max_length=2048)
+    browser_user_agent: str | None = Field(default=None, max_length=512, description="Null inherits the app default; an empty string uses Chromium's default; any other value overrides this project's embedded browser identity.")
+
+    @field_validator("browser_user_agent")
+    @classmethod
+    def validate_browser_user_agent(cls, value: str | None) -> str | None:
+        if value is not None and re.search(r"[\x00-\x1f\x7f]", value):
+            raise ValueError("User agents must not contain control characters")
+        return value
 
 
 class DockerContainer(BaseModel):
@@ -811,6 +814,14 @@ class BrowserSession(BaseModel):
 
 class BrowserNavigate(BaseModel):
     url: str = Field(min_length=1, max_length=4096)
+
+    @field_validator("url")
+    @classmethod
+    def validate_web_url(cls, value: str) -> str:
+        url = TypeAdapter(AnyHttpUrl).validate_python(value)
+        if url.username is not None or url.password is not None:
+            raise ValueError("Use an HTTP or HTTPS URL without embedded credentials")
+        return str(url)
 
 
 class BrowserViewport(BaseModel):

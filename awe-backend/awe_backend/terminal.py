@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from dataclasses import dataclass
+from egress.policy import guarded, socket_for
 
 
 @dataclass
@@ -23,14 +24,20 @@ class TerminalSession:
 class TerminalManager:
     def __init__(self, max_per_project: int = 4, idle_seconds: int = 3600): self.sessions: dict[str, TerminalSession] = {}; self.max_per_project=max_per_project; self.idle_seconds=idle_seconds
 
+    @guarded
     async def create(self, project_id: str, host: str, port: int, username: str, password: str, private_key: str = "", key_passphrase: str = "", trust_host_key: bool = False) -> TerminalSession:
         self.expire_idle()
         if sum(1 for item in self.sessions.values() if item.project_id == project_id) >= self.max_per_project: raise RuntimeError("Maximum terminal sessions reached for this project")
+        sock = None
         try:
             import asyncssh
             # Omit known_hosts so AsyncSSH uses the user's standard ~/.ssh/known_hosts.
             # Unknown hosts fail closed instead of silently trusting a new key.
             connect_args = {"host":host,"port":port,"username":username}
+            sock = await socket_for(host, port)
+            if sock:
+                connect_args["sock"] = sock
+                connect_args.update(config=None, canonicalize_hostname=False)
             if trust_host_key:
                 connect_args["known_hosts"] = None
             if private_key:
@@ -40,6 +47,8 @@ class TerminalManager:
             connection = await asyncssh.connect(**connect_args)
             process = await connection.create_process(term_type="xterm-256color", term_size=(120, 32))
         except Exception as exc:
+            if sock:
+                sock.close()
             raise RuntimeError(f"SSH connection failed: {exc}") from exc
         session = TerminalSession(secrets.token_urlsafe(18), project_id, host, port, username, connection, process, asyncio.get_running_loop().time())
         self.sessions[session.id] = session

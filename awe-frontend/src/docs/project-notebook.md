@@ -105,7 +105,11 @@ inserts a link instead. JSON imports and attachments support up to 20 MiB, inclu
 the formatted output. The original clipboard/file remains available if the upload
 fails; wait for the attachment link and the note's **Saved** status before leaving.
 
-Open a JSON attachment's link in the note preview to read it inside AWE. The viewer
+Open a JSON attachment's link in the note preview, or use Format JSON on its link,
+to open a named tab alongside your notes. You can keep multiple JSON documents open
+and navigate to other AWE pages without closing them. Returning to Notes restores
+the selected tab and its reading position. Opening the same attachment again
+selects its existing tab. The viewer
 has syntax highlighting, folding, find (`Ctrl/Cmd+F`), a **Pretty print JSON** action,
 and **Download JSON**. Choose **Edit JSON** to modify the document, then **Save JSON**
 (or `Ctrl/Cmd+S`) to persist changes to the same attachment. All its note links keep
@@ -117,7 +121,9 @@ JSON edits require an explicit save. Invalid JSON and files over 20 MiB are reje
 without replacing the saved document. Concurrent changes are rejected too; use
 **Download draft** to keep your edits, or **Reload saved** to discard them and read
 the latest version. Browser-local recovery drafts survive navigation or a reload.
-Closing an edited document asks before discarding changes. Saved edits update the
+Closing a JSON tab keeps its recovery draft and leaves the attachment in place;
+reopening the attachment restores unsaved edits. Cancel editing or Reload saved
+asks before discarding edits. Saved edits update the
 attachment file included in notebook/project exports; download a copy first if you
 want to keep the captured original separately. Markdown exports retain attachment
 links; export the whole notebook ZIP to include the attached JSON files.

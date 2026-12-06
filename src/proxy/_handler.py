@@ -43,6 +43,7 @@ from proxy._traffic import TrafficStore
 from proxy._upstream import UpstreamClient
 from proxy._ws_frame import WSFrame, encode_frame, read_frame
 from proxy._ws_store import WSStore
+from egress import policy
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +62,8 @@ class ConnectionHandler:
         "_reader", "_writer", "_ca", "_upstream",
         "_traffic", "_ws_store", "_rules", "_intercept",
         "_proxy_username", "_proxy_password",
+        "_project_id",
+        "_routing_scope",
     )
 
     def __init__(
@@ -86,6 +89,14 @@ class ConnectionHandler:
         self._intercept = intercept
         self._proxy_username = proxy_username
         self._proxy_password = proxy_password
+        self._project_id = None
+        self._routing_scope = ""
+
+    def _select_project(self, project_id):
+        self._project_id = self._project_id or project_id
+        policy.project_directory.set(policy.proxy_project(self._project_id))
+        policy.routing_scope.set(self._routing_scope)
+        policy.proxy_url()
 
     # ── entry point ───────────────────────────────────────────────────────────
 
@@ -102,9 +113,11 @@ class ConnectionHandler:
         finally:
             try:
                 self._writer.close()
-                await self._writer.wait_closed()
+                await asyncio.wait_for(self._writer.wait_closed(), 1)
             except Exception:
-                pass
+                transport = getattr(self._writer, "transport", None)
+                if transport:
+                    transport.abort()
 
     def _peer(self) -> str:
         try:
@@ -125,6 +138,10 @@ class ConnectionHandler:
             log.debug("Malformed first line from %s: %r", self._peer(), first_line[:120])
             return
         method, target, version = parts[0].upper(), parts[1], parts[2].strip()
+        scope_headers = [value for key, value in headers if key.lower() == "x-awe-routing-scope"]
+        if scope_headers:
+            self._routing_scope = policy.validate_scope(scope_headers[-1], internal=True)
+        headers = [(key, value) for key, value in headers if key.lower() != "x-awe-routing-scope"]
 
         if self._proxy_username and not _proxy_credentials_match(
             headers, self._proxy_username, self._proxy_password,
@@ -133,8 +150,19 @@ class ConnectionHandler:
             await self._writer.drain()
             return
 
+        # External browsers can select a project without injecting CONNECT
+        # headers: use <configured-username>/<project-id> with the same password.
+        if self._proxy_username:
+            for key, value in headers:
+                if key.lower() == "proxy-authorization" and value.lower().startswith("basic "):
+                    username = base64.b64decode(value.split(None, 1)[1], validate=True).decode().partition(":")[0]
+                    if username.startswith(self._proxy_username + "/"):
+                        headers.append(("X-AWE-Project-ID", username[len(self._proxy_username) + 1:]))
+                    break
+
         if method == "CONNECT":
-            _, project_id = _pop_project_marker(headers, allow_proxy_username=False)
+            _, project_id = _pop_project_marker(headers, allow_proxy_username=not self._proxy_username)
+            self._select_project(project_id)
             await self._handle_connect(target, project_id, secure=not any(k.lower() == "x-awe-tunnel-protocol" and v == "http" for k, v in headers))
         else:
             from proxy._http import _read_body
@@ -145,6 +173,7 @@ class ConnectionHandler:
 
     async def _handle_connect(self, target: str, project_id: str | None = None, secure: bool = True) -> None:
         host, _, port_str = target.rpartition(":")
+        host = host.strip("[]")
         if not host or not port_str.isdigit():
             self._writer.write(_CONNECT_FAIL)
             await self._writer.drain()
@@ -179,6 +208,11 @@ class ConnectionHandler:
         # Build a new writer on the TLS transport; reader is unchanged
         # (it's backed by StreamReaderProtocol which loop.start_tls() updated in-place)
         tls_writer = asyncio.StreamWriter(tls_transport, protocol, self._reader, loop)
+        tls = tls_writer.get_extra_info("ssl_object")
+        if tls and tls.selected_alpn_protocol() == "h2":
+            from proxy._http2 import serve_h2
+            await serve_h2(self._reader, tls_writer, self, host, port, project_id)
+            return
         await self._serve_tunnel(self._reader, tls_writer, host, port, project_id)
 
     async def _serve_tunnel(
@@ -211,6 +245,7 @@ class ConnectionHandler:
             headers, tool_source = pop_tool_marker(headers)
             headers, project_id = _pop_project_marker(headers, allow_proxy_username=not self._proxy_username)
             project_id = connection_project_id or project_id
+            self._select_project(project_id)
 
             # Apply match-and-replace to the request
             if self._rules:
@@ -300,6 +335,7 @@ class ConnectionHandler:
             # does for TLS, and do not let target-controlled headers replace it.
             connection_project_id = connection_project_id or project_id
             project_id = connection_project_id
+            self._select_project(project_id)
             if hmap.get("upgrade", "").lower() == "websocket":
                 from urllib.parse import urlsplit
                 parsed = urlsplit(url)
@@ -399,11 +435,12 @@ class ConnectionHandler:
         headers, tool_source = pop_tool_marker(headers)
         headers, project_id = _pop_project_marker(headers, allow_proxy_username=not self._proxy_username)
         project_id = connection_project_id or project_id
+        self._select_project(project_id)
         up_ctx = ssl.create_default_context()
         up_ctx.check_hostname = False
         up_ctx.verify_mode    = ssl.CERT_NONE
         try:
-            up_reader, up_writer = await asyncio.open_connection(
+            up_reader, up_writer = await policy.open_connection(
                 host, port, ssl=up_ctx if secure else None,
             )
         except OSError as exc:
@@ -476,7 +513,13 @@ def _proxy_credentials_match(
         try:
             decoded = base64.b64decode(value.split(None, 1)[1], validate=True).decode("utf-8")
             username, separator, password = decoded.partition(":")
-            return bool(separator) and hmac.compare_digest(username, expected_username) and hmac.compare_digest(password, expected_password)
+            selected = username
+            if username.startswith(expected_username + "/"):
+                import re
+                if not re.fullmatch(r"[a-z0-9]{16}", username[len(expected_username) + 1:]):
+                    return False
+                selected = expected_username
+            return bool(separator) and hmac.compare_digest(selected, expected_username) and hmac.compare_digest(password, expected_password)
         except (ValueError, UnicodeError):
             return False
     return False
@@ -490,6 +533,8 @@ def _pop_project_marker(
     project_id = None
     clean = []
     for key, value in headers:
+        if key.lower() == "x-awe-routing-scope":
+            continue
         if key.lower() == "x-awe-project-id":
             project_id = value.strip() or None
         elif key.lower() == "proxy-authorization":

@@ -371,7 +371,6 @@ def test_backup_checks_active_docker_runs_in_the_affected_project(tmp_path, monk
     from fastapi import HTTPException
     settings = Settings(workspace_dir=tmp_path)
     row = SimpleNamespace(id='active-run', status='running', result={'project_dir':str(tmp_path / 'alpha')})
-    monkeypatch.setattr(routes, 'get_job_manager', lambda settings: SimpleNamespace(list_for_project=lambda pid: []))
     monkeypatch.setattr(routes, 'get_intruder_job_manager', lambda settings: SimpleNamespace(list=lambda pid: []))
     monkeypatch.setattr(routes, 'get_docker_operation_manager', lambda settings: SimpleNamespace(recent_tool_runs=lambda limit: [row], get=lambda id: row))
     with pytest.raises(HTTPException, match='Docker tool runs'):
@@ -404,3 +403,35 @@ def test_project_transfer_keeps_notebook_links_attachments_history_and_trash(bac
     restored.restore(source['id'])
     summary = next(note for note in restored.index()['notes'] if note['id'] == source['id'])
     assert summary['backlinks'] == [target['id']]
+
+
+def test_system_models_history_trash_images_and_project_references_travel_with_project(backup):
+    from awe_backend.models_store import ModelStore
+    from awe_backend.model_schemas import ModelInput, ModelUpdate
+    project = backup.store.create(ProjectCreate(name='Modeled project', target='example.test'))
+    store = ModelStore(backup.store.project_dir(project.id))
+    source_db = backup.project_database(backup.store.project_dir(project.id))
+    capture_id = ObjectId()
+    backup.client.awe_proxy_traffic.traffic.insert_one({'_id':capture_id, 'project_id':project.id, 'host':'example.test'})
+    backup.client[source_db].results.insert_one({'project_id':project.id, 'capture_id':str(capture_id)})
+    model = store.create(ModelInput(title='Authentication', scene={'elements':[
+        {'id':'api', 'type':'rectangle', 'x':0, 'y':0, 'width':120, 'height':80,
+         'link':f'/projects/{project.id}/sitemap?request={capture_id}',
+         'customData':{'awe':{'confidence':'observed', 'reference':{'kind':'request', 'id':str(capture_id), 'label':'GET /login'}}}}
+    ], 'files':{'image-one':{'id':'image-one', 'mimeType':'image/png', 'dataURL':'data:image/png;base64,aGVsbG8='}}}))
+    original_revision = model['revision']
+    model = store.update(model['id'], ModelUpdate(**{**ModelInput.model_validate(model).model_dump(), 'description':'Tracked revision', 'expected_revision':model['revision']}))
+    trashed = store.trash(model['id'], model['revision'])
+    archive, _ = backup.export(project_id=project.id)
+    imported = backup.import_project(inspect(backup, archive)['token'], 'Model copy')
+    copied = ModelStore(backup.store.project_dir(imported.id))
+    current = copied.get(model['id'], True)
+    assert current['deleted_at'] and current['description'] == 'Tracked revision'
+    assert current['scene']['files'] == model['scene']['files']
+    imported_capture = backup.client.awe_proxy_traffic.traffic.find_one({'project_id':imported.id})
+    element = current['scene']['elements'][0]
+    assert element['customData']['awe']['reference']['id'] == str(imported_capture['_id'])
+    assert element['link'] == f"/projects/{imported.id}/sitemap?request={imported_capture['_id']}"
+    assert copied.version(model['id'], original_revision)['title'] == 'Authentication'
+    assert copied.restore(model['id'], current['revision'])['deleted_at'] is None
+    assert store.get(model['id'], True)['revision'] == trashed['revision']

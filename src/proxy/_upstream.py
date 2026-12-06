@@ -11,12 +11,15 @@ Key decisions
 """
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
+import os
 import socket
 from urllib.parse import urlsplit
 
 import httpx
+from egress.policy import proxy_url, project_directory, routing_scope, scope_affects
 
 from proxy._http import strip_hop_by_hop
 from proxy._models import ProxyResponse
@@ -51,10 +54,24 @@ class UpstreamClient:
         connect_timeout: float = 10.0,
         read_timeout: float = 30.0,
         upstream_proxy: str | None = None,
+        http3: bool | None = None,
+        quic_connect_timeout: float = 1.0,
     ) -> None:
+        self._options = dict(verify=verify, http2=True, follow_redirects=False, trust_env=False,
+            timeout=httpx.Timeout(connect=connect_timeout, read=read_timeout, write=10.0, pool=5.0),
+            limits=httpx.Limits(max_connections=256, max_keepalive_connections=64, keepalive_expiry=30.0))
+        self._routed_clients = {}
+        self._upstream_proxy = upstream_proxy
+        enabled = os.environ.get("AWE_PROXY_HTTP3", "true").lower() not in {"0", "false", "no"} if http3 is None else http3
+        self._http3 = None
+        if enabled:
+            from proxy._http3 import Http3Pool
+            self._http3 = Http3Pool(verify=verify, connect_timeout=quic_connect_timeout, read_timeout=read_timeout)
         self._client = httpx.AsyncClient(
             verify=verify,
+            http2=True,
             proxy=upstream_proxy or None,
+            trust_env=False,
             follow_redirects=False,
             timeout=httpx.Timeout(
                 connect=connect_timeout,
@@ -68,6 +85,23 @@ class UpstreamClient:
                 keepalive_expiry=30.0,
             ),
         )
+
+    def _selected_client(self):
+        route = proxy_url()
+        directory = project_directory.get()
+        if directory is None:
+            return self._client
+        key = (directory, route, routing_scope.get())
+        if key not in self._routed_clients:
+            self._routed_clients[key] = httpx.AsyncClient(proxy=route or self._upstream_proxy, **self._options)
+        return self._routed_clients[key]
+
+    async def close_project(self, project_id, selected_scope=""):
+        if self._http3:
+            await self._http3.close_where(lambda key: key[0] is not None and key[0].name == project_id and scope_affects(selected_scope, key[1]))
+        for key in list(self._routed_clients):
+            if key[0].name == project_id and scope_affects(selected_scope, key[2]):
+                await self._routed_clients.pop(key).aclose()
 
     def _clean_headers(self, headers: list[tuple[str, str]]) -> list[tuple[str, str]]:
         clean = strip_hop_by_hop(headers)
@@ -83,8 +117,21 @@ class UpstreamClient:
         body: bytes,
     ) -> ProxyResponse:
         clean = self._clean_headers(headers)
+        clean = [(k, v) for k, v in clean if k.lower() != "content-length"]
+        clean.append(("content-length", str(len(body))))
         try:
-            r = await self._client.request(method, url, headers=clean, content=body)
+            # Evaluate policy before resolving an origin or opening UDP. Tor
+            # and configured upstream proxies always use their TCP path.
+            route = proxy_url()
+            parsed = urlsplit(url)
+            if self._http3 and not route and not self._upstream_proxy and parsed.scheme == "https":
+                key = (project_directory.get(), routing_scope.get(), parsed.hostname, parsed.port or 443)
+                response = await self._http3.request(key, method, url, clean, body)
+                if response is not None:
+                    return response
+            r = await self._selected_client().request(method, url, headers=clean, content=body)
+        except TimeoutError as exc:
+            return _timeout_error_response(_host_from_url(url), str(exc))
         except httpx.TimeoutException as exc:
             log.warning("Upstream timeout: %s %s — %s", method, url, exc)
             return _timeout_error_response(_host_from_url(url), str(exc))
@@ -98,9 +145,11 @@ class UpstreamClient:
             log.exception("Upstream unexpected error: %s %s", method, url)
             return _error_response(502, "Bad Gateway", _host_from_url(url), str(exc))
 
+        if self._http3 and parsed.scheme == "https" and not route and not self._upstream_proxy:
+            self._http3.learn_alternative(key, r.headers.get("alt-svc", ""))
         resp_headers = [
             (k, v) for k, v in r.headers.multi_items()
-            if k.lower() != "content-encoding"
+            if k.lower() not in {"content-encoding", "content-length", "alt-svc"}
         ]
         return ProxyResponse(
             status_code=r.status_code,
@@ -127,66 +176,80 @@ class UpstreamClient:
         - wrote_to_client=False → upstream failed before anything was sent;
                                    caller should write the returned error response.
         """
-        import asyncio
-        # Force identity encoding — compressed SSE would be garbled on the wire
-        clean = strip_hop_by_hop(headers)
-        clean = [(k, v) for k, v in clean if k.lower() != "accept-encoding"]
-        clean.append(("Accept-Encoding", "identity"))
-
+        response = None
         try:
-            async with self._client.stream(method, url, headers=clean, content=body) as r:
-                resp_headers = [
-                    (k, v) for k, v in r.headers.multi_items()
-                    if k.lower() not in (
-                        "content-encoding", "content-length", "transfer-encoding"
-                    )
-                ]
-                # Write status line + headers — no Content-Length (stream is open-ended)
-                hblock = "".join(f"{k}: {v}\r\n" for k, v in resp_headers)
-                writer.write(
-                    f"HTTP/1.1 {r.status_code} {r.reason_phrase or ''}\r\n"
-                    f"{hblock}\r\n".encode("iso-8859-1")
-                )
-                await writer.drain()
-
-                async for chunk in r.aiter_bytes():
-                    if not chunk:
-                        continue
-                    try:
-                        writer.write(chunk)
-                        await writer.drain()
-                    except OSError:
-                        break   # client disconnected mid-stream
-
-                capture_resp = ProxyResponse(
-                    status_code=r.status_code,
-                    reason=r.reason_phrase or "",
-                    http_version=r.http_version,
-                    headers=resp_headers,
-                    body=b"[SSE stream]",
-                )
-                return True, capture_resp
+            from contextlib import aclosing
+            async with aclosing(self.stream_events(method, url, headers, body)) as events:
+                async for event in events:
+                    if isinstance(event, ProxyResponse):
+                        response = event
+                        hblock = "".join(f"{k}: {v}\r\n" for k, v in response.headers)
+                        writer.write(f"HTTP/1.1 {response.status_code} {response.reason}\r\n{hblock}\r\n".encode("latin-1"))
+                    else:
+                        writer.write(event)
+                    await writer.drain()
+            return True, ProxyResponse(response.status_code, response.reason, response.http_version,
+                                       response.headers, b"[SSE stream]")
 
         except httpx.TimeoutException as exc:
             log.warning("SSE upstream timeout: %s %s — %s", method, url, exc)
-            return False, _timeout_error_response(_host_from_url(url), str(exc))
+            return response is not None, _timeout_error_response(_host_from_url(url), str(exc))
         except httpx.ConnectError as exc:
             log.warning("SSE upstream connect error: %s %s — %s", method, url, exc)
             host = _host_from_url(url)
             if _is_dns_error(exc):
-                return False, _dns_error_response(host, str(exc))
-            return False, _connect_error_response(host, str(exc))
-        except (OSError, asyncio.CancelledError):
-            return True, ProxyResponse(0, "", "HTTP/1.1", [], b"")  # client closed first
+                return response is not None, _dns_error_response(host, str(exc))
+            return response is not None, _connect_error_response(host, str(exc))
+        except asyncio.CancelledError:
+            raise
+        except (OSError, TimeoutError) as exc:
+            return response is not None, _connect_error_response(_host_from_url(url), str(exc))
         except Exception as exc:
             log.exception("SSE upstream unexpected error: %s %s", method, url)
-            return False, _error_response(502, "Bad Gateway", _host_from_url(url), str(exc))
+            return response is not None, _error_response(502, "Bad Gateway", _host_from_url(url), str(exc))
 
     async def aclose(self) -> None:
         try:
+            if self._http3:
+                await self._http3.close_where(lambda _: True)
             await self._client.aclose()
+            for client in self._routed_clients.values():
+                await client.aclose()
         except Exception:
             pass
+
+    async def stream_events(self, method, url, headers, body):
+        """Yield response metadata then decoded bytes without buffering SSE."""
+        from contextlib import aclosing
+        clean = [(k, v) for k, v in strip_hop_by_hop(headers)
+                 if k.lower() not in {"accept-encoding", "content-length"}]
+        clean += [("accept-encoding", "identity"), ("content-length", str(len(body)))]
+        route = proxy_url()
+        parsed = urlsplit(url)
+        if self._http3 and not route and not self._upstream_proxy and parsed.scheme == "https":
+            key = (project_directory.get(), routing_scope.get(), parsed.hostname, parsed.port or 443)
+            protocol = await self._http3.get_protocol(key, url)
+            if protocol is not None:
+                async with aclosing(protocol.stream(method, url, clean, body, self._http3.read_timeout)) as events:
+                    async for kind, data in events:
+                        if kind == "headers":
+                            status = next(int(v) for k, v in data if k == b":status")
+                            encoded = next((v for k, v in data if k == b"content-encoding"), b"identity")
+                            if encoded not in {b"identity", b""}:
+                                raise ValueError("Origin ignored identity encoding for HTTP/3 stream")
+                            rh = [(k.decode("ascii"), v.decode("latin-1")) for k, v in data
+                                  if not k.startswith(b":") and k not in {b"content-length", b"content-encoding", b"alt-svc"}]
+                            yield ProxyResponse(status, httpx.codes.get_reason_phrase(status), "HTTP/3", rh, b"")
+                        elif kind == "data":
+                            yield data
+                return
+        async with self._selected_client().stream(method, url, headers=clean, content=body) as response:
+            rh = [(k, v) for k, v in strip_hop_by_hop(list(response.headers.multi_items()))
+                  if k.lower() not in {"content-encoding", "content-length", "alt-svc"}]
+            yield ProxyResponse(response.status_code, response.reason_phrase, response.http_version, rh, b"")
+            async for chunk in response.aiter_bytes():
+                if chunk:
+                    yield chunk
 
 
 def _host_from_url(url: str) -> str:

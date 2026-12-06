@@ -36,18 +36,19 @@ class AweRepository:
 
     def create_session(
         self,
-        pipeline_key: str,
-        pipeline_name: str,
+        source_key: str,
+        name: str,
         target: str,
         output_dir: str,
         params: dict | None = None,
         in_scope: list[str] | None = None,
         out_of_scope: list[str] | None = None,
     ) -> str:
+        # Retain the stored field names for compatibility with existing sessions.
         doc = {
             "project_dir":    self._project_dir,
-            "pipeline_key":   pipeline_key,
-            "pipeline_name":  pipeline_name,
+            "pipeline_key":   source_key,
+            "pipeline_name":  name,
             "target":         target,
             "status":         "running",
             "started_at":     _now(),
@@ -435,29 +436,6 @@ class AweRepository:
         self._db.tool_runs.update_many(
             {"session_id": session_id, "status": {"$in": ["running", "pending"]}},
             {"$set": {"status": "stopped", "error_msg": "interrupted (app closed)"}},
-        )
-
-    # ── Custom Pipelines ──────────────────────────────────────────────────────
-
-    def save_custom_pipeline(self, pipeline_dict: dict):
-        """Upsert a custom pipeline by key."""
-        from datetime import datetime, timezone
-        pipeline_dict["project_dir"] = self._project_dir
-        pipeline_dict["updated_at"]  = datetime.now(timezone.utc).isoformat()
-        self._db.custom_pipelines.update_one(
-            {"key": pipeline_dict["key"], "project_dir": self._project_dir},
-            {"$set": pipeline_dict},
-            upsert=True,
-        )
-
-    def list_custom_pipelines(self) -> list[dict]:
-        return list(self._db.custom_pipelines.find(
-            {"project_dir": self._project_dir}
-        ))
-
-    def delete_custom_pipeline(self, key: str):
-        self._db.custom_pipelines.delete_one(
-            {"key": key, "project_dir": self._project_dir}
         )
 
     def session_summary(self, session_id: str) -> dict[str, int]:

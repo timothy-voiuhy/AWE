@@ -5,7 +5,7 @@ One database per project: "awe_{safe_project_name}"
 The connection is lazy — MongoClient is only created on first access.
 
 Collections:
-  scan_sessions  — one doc per pipeline run
+  scan_sessions  — one doc per recorded execution
   tool_runs      — one doc per tool execution, references session _id
   results        — one doc per unique result; dedup key = (session_id, category, result_key)
 

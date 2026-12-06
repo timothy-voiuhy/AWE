@@ -13,7 +13,7 @@ test('legacy tool links open the unified transforms workspace and shared actions
   const projectId = await login(page)
   for (const path of ['network/tools', 'graph-tools']) {
     await page.goto(`/projects/${projectId}/${path}`)
-    await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/network/transforms\\?view=tools$`))
+    await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/transforms\\?view=tools$`))
     await expect(page.getByRole('button', { name: /^Tools \d/ })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.graph-tool-catalog')).toBeVisible()
   }

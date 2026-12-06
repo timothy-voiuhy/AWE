@@ -1,5 +1,6 @@
 FROM golang:1.24-alpine AS builder
 RUN apk add --no-cache git
+ENV GOTOOLCHAIN=auto
 RUN go install github.com/jaeles-project/gospider@latest
 
 FROM alpine:3.19

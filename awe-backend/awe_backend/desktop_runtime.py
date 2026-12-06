@@ -24,11 +24,12 @@ async def run():
     token = os.environ['AWE_DESKTOP_TOKEN']
     contexts = {}
     proxy = ProxyServer(port=0, proxy_username=os.environ['AWE_PROXY_USERNAME'], proxy_password=os.environ['AWE_PROXY_PASSWORD'])
+    app.state.interception_proxy = proxy
     proxy_task = asyncio.create_task(proxy.start())
     for _ in range(200):
         if proxy_task.done():
             await proxy_task
-        if proxy._server is not None:
+        if proxy._ready:
             break
         await asyncio.sleep(.05)
     else:
@@ -53,21 +54,34 @@ async def run():
             await self.app(scope, receive, send)
 
     @app.post('/api/v1/desktop/contexts/{project_id}/{context_id}')
-    async def context(project_id: str, context_id: str):
+    async def context(project_id: str, context_id: str, mode: str = 'direct', tab_id: str = ''):
+        from egress import policy
+        from .routes.routing import get_traffic_routing
         store = get_project_store(settings)
-        store.project_dir(project_id)
+        directory = store.project_dir(project_id)
         if not __import__('re').fullmatch(r'[A-Za-z0-9_-]{1,80}', context_id): raise HTTPException(422, 'Invalid browser context')
-        key = (project_id, context_id)
+        if mode not in {'tor','direct'}: raise HTTPException(422, 'Invalid browser routing mode')
+        if tab_id:
+            selected = policy.validate_scope(f'browser:{tab_id}')
+            with policy.lock:
+                value = policy.read(directory)
+                if policy.selection(value, selected)['mode'] != mode: raise HTTPException(409, 'Browser routing changed; retry opening this tab.')
+                policy.proxy_url(directory, selected)
+                value.setdefault('scopes', {}).setdefault(selected, {'mode':mode, 'state':'ready'})
+                get_traffic_routing(settings)._save(directory, **value)
+        key = (project_id, context_id, mode)
         if key not in contexts:
-            connector = BrowserProxy(project_id, '127.0.0.1', proxy_port, os.environ['AWE_PROXY_USERNAME'], os.environ['AWE_PROXY_PASSWORD'])
+            connector = BrowserProxy(project_id, '127.0.0.1', proxy_port, os.environ['AWE_PROXY_USERNAME'], os.environ['AWE_PROXY_PASSWORD'], f'browser-mode:{mode}')
             port = await connector.start()
             contexts[key] = (connector, port)
         return {'port': contexts[key][1], 'ca': proxy._ca.root_cert_path}
 
     @app.delete('/api/v1/desktop/contexts/{project_id}/{context_id}')
     async def close_context(project_id: str, context_id: str):
-        entry = contexts.pop((project_id, context_id), None)
-        if entry: await entry[0].close()
+        for key in list(contexts):
+            if key[:2] == (project_id, context_id):
+                entry = contexts.pop(key)
+                await entry[0].close()
         return {'ok': True}
 
     @app.post('/api/v1/desktop/scope/{project_id}')

@@ -14,23 +14,25 @@ export function BrowserExtensions({ projectId, tabId, open, onClose }: { project
   current.current = key
 
   const refresh = useCallback(async () => {
+    if (current.current !== `${projectId}/${tabId}`) return
     if (!tabId) { setState({ context: 'default', error: '', extensions: [] }); return }
     const version = ++sequence.current
     try {
       const next = await browserRequest<DesktopExtensionState>('extensions', { project: projectId, id: tabId, command: 'list' })
       if (version === sequence.current && current.current === `${projectId}/${tabId}`) setState(next)
-    } catch (e) { if (current.current === `${projectId}/${tabId}`) setError((e as Error).message) }
+    } catch (e) { if (version === sequence.current && current.current === `${projectId}/${tabId}`) setError((e as Error).message) }
   }, [projectId, tabId])
 
   useEffect(() => {
     setState({ context: 'default', error: '', extensions: [] })
     setError('')
+    setBusy(false)
     void refresh()
     const interval = window.setInterval(() => { if (!document.hidden) void refresh() }, 2000)
     const unsubscribe = desktop()!.subscribe(value => {
       if (value && typeof value === 'object' && 'extensionsChanged' in value && 'project' in value && value.project === projectId) void refresh()
     })
-    return () => { window.clearInterval(interval); unsubscribe() }
+    return () => { sequence.current++; window.clearInterval(interval); unsubscribe() }
   }, [refresh, projectId])
 
   useEffect(() => {
@@ -40,14 +42,15 @@ export function BrowserExtensions({ projectId, tabId, open, onClose }: { project
 
   async function command(operation: string, values: Record<string, unknown> = {}) {
     if (!tabId) return
+    const commandKey = key
     sequence.current++
     setBusy(true); setError('')
     try {
       await browserRequest('extensions', { project: projectId, id: tabId, command: operation, ...values })
-      await refresh()
+      if (current.current === commandKey) await refresh()
       return true
-    } catch (e) { await refresh(); setError((e as Error).message); return false }
-    finally { setBusy(false) }
+    } catch (e) { if (current.current === commandKey) { await refresh(); if (current.current === commandKey) setError((e as Error).message) } return false }
+    finally { if (current.current === commandKey) setBusy(false) }
   }
 
   function activate(extension: DesktopExtension, event: MouseEvent<HTMLButtonElement>) {

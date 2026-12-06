@@ -53,7 +53,7 @@ class Runtime {
     const python = this.packaged ? path.join(resource, 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3') : (process.env.AWE_DESKTOP_PYTHON || (fs.existsSync(path.join(this.root, 'awe-backend/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')) ? path.join(this.root, 'awe-backend/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python') : (process.platform === 'win32' ? 'python' : 'python3')))
     status(52, 3, 'Preparing your services', 'Getting interactive tools ready for your workspace.')
     const runner = path.join(this.data, `pty-linux-${containerArch}`)
-    if (!this.packaged && !fs.existsSync(runner)) {
+    if (!this.packaged && (!fs.existsSync(runner) || fs.statSync(runner).mtimeMs < fs.statSync(path.join(this.root, 'awe-backend/pty-runner/main.go')).mtimeMs)) {
       await exec('go', ['build', '-o', runner, path.join(this.root, 'awe-backend/pty-runner/main.go')], { env: { ...process.env, GOOS: 'linux', GOARCH: containerArch, CGO_ENABLED: '0' } }).catch(() => { throw Error('Install Go 1.24+ to build the development container PTY helper') })
     }
     this.env = { ...process.env, ...(dockerHost ? { DOCKER_HOST: dockerHost } : {}), PYTHONPATH: [path.join(resource, 'awe-backend'), path.join(resource, 'src')].join(path.delimiter),
@@ -65,7 +65,7 @@ class Runtime {
       AWE_LEGACY_SRC_DIR: path.join(resource, 'src'), AWE_PROXY_USERNAME: randomBytes(16).toString('hex'), AWE_PROXY_PASSWORD: randomBytes(32).toString('hex'),
       AWE_PROXY_CONTROL_HOST: '127.0.0.1', AWE_PROXY_CONTROL_PORT: '0',
       AWE_PTY_RUNNER_PATH: this.packaged ? path.join(resource, 'pty-runner', `linux-${containerArch}`) : runner,
-      ...(this.packaged ? { AWE_DESKTOP_FRONTEND: path.join(this.root, 'frontend') } : {}) }
+      ...(this.packaged ? { AWE_DESKTOP_FRONTEND: path.join(this.root, 'frontend'), PLAYWRIGHT_BROWSERS_PATH: path.join(resource, 'browsers') } : {}) }
     status(65, 3, 'Starting your services', 'Bringing your project tools and browser connection online.')
     const backend = this.child(python, ['-m', 'awe_backend.desktop_runtime'], this.env)
     const ready = await new Promise((resolve, reject) => {

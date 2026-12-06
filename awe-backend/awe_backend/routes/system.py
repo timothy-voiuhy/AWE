@@ -14,12 +14,18 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 import docker
 from fastapi import APIRouter
+from .dependencies import get_project_store
+from .traffic_helpers import _host_in_project_scope
+from egress import policy
+from egress.containers import options
+from ..projects import ProjectNotFoundError
 
 router = APIRouter()
 
 
 @router.post("/jwt/scan", tags=["jwt"])
-def scan_jwt(payload: JwtScanRequest) -> dict:
+@router.post("/projects/{project_id}/jwt/scan", tags=["jwt"])
+def scan_jwt(payload: JwtScanRequest, project_id: str | None = None, store=Depends(get_project_store)) -> dict:
     """Run jwt_tool in an isolated Docker container for the web workbench."""
     args = [payload.token]
     if payload.url and payload.mode != "decode":
@@ -30,16 +36,29 @@ def scan_jwt(payload: JwtScanRequest) -> dict:
             args += ["-rh", f"{payload.header} {payload.token}"]
         args += ["-M", payload.mode]
     try:
-        client = docker.from_env()
-        output = client.containers.run("ticarpi/jwt_tool", args=args, remove=True, stdout=True, stderr=True)
-    except docker.errors.ImageNotFound:
-        try:
-            client.images.pull("ticarpi/jwt_tool")
-            output = client.containers.run("ticarpi/jwt_tool", args=args, remove=True, stdout=True, stderr=True)
-        except Exception as exc:
-            raise HTTPException(status_code=503, detail=f"jwt_tool unavailable: {exc}") from exc
+        directory = store.project_dir(project_id) if project_id else None
+    except ProjectNotFoundError as error:
+        raise HTTPException(404, 'Project not found') from error
+    if directory and payload.url and payload.mode != 'decode':
+        project = store.get(project_id)
+        if not _host_in_project_scope(payload.url, project.target, store.get_scope(project_id)):
+            raise HTTPException(403, 'URL is outside the project scope')
+    client = docker.from_env()
+    try:
+        with policy.project(directory), policy.activity(directory):
+            routing = options(directory, client)
+            labels = {'awe.project_id': project_id, 'awe.routing_scope':policy.routing_scope.get() or 'jwt'} if project_id else {}
+            try:
+                output = client.containers.run("ticarpi/jwt_tool", args=args, remove=True, stdout=True, stderr=True, labels=labels, **routing)
+            except docker.errors.ImageNotFound:
+                client.images.pull("ticarpi/jwt_tool")
+                output = client.containers.run("ticarpi/jwt_tool", args=args, remove=True, stdout=True, stderr=True, labels=labels, **routing)
+    except policy.RoutingUnavailable:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"jwt_tool failed: {exc}") from exc
+    finally:
+        client.close()
     return {"output": output.decode("utf-8", errors="replace") if isinstance(output, bytes) else str(output)}
 
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { readProjectNavigation } from '../../hooks/projectNavigation'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { bytesHex, bytesText, makeId, parseInput, type InputFormat } from './decoder/engine'
 import { MAX_INPUT, type CompareInput, type CompareOptions, type CompareResult, type DiffRow, type InlinePart } from './comparer/engine'
@@ -83,7 +84,7 @@ export function ComparerPage() {
     previousRef.current = [...previousRef.current.slice(-19), active]; redoRef.current = []; setPast(previousRef.current); setFuture([])
     commit({ ...state, comparisons: state.comparisons.map(item => item.id === active.id ? { ...item, [target]: { value: incoming.input as string, format: 'text', name: typeof incoming.source === 'string' ? `${incoming.source}.txt`.slice(0, 512) : target === 'left' ? 'original.txt' : 'modified.txt' } } : item) })
     setNotice(`Selected message loaded as ${target === 'left' ? 'original' : 'modified'}. The other input was retained.`)
-    navigate(location.pathname + location.search + location.hash, { replace: true, state: null })
+    navigate(location.pathname + location.search + location.hash, { replace: true, state: readProjectNavigation(incoming) })
   }, [incoming, location.key, location.pathname, location.search, location.hash, hydrating, current, commit, navigate])
   const shown = useMemo(() => {
     const list = visibleRows(result?.rows || [], pair.changesOnly, pair.options.context, expanded)

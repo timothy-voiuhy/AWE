@@ -1,0 +1,11 @@
+ClientOnly 1
+DataDirectory /var/lib/awe-tor
+SocksPort 0.0.0.0:9050
+SocksPolicy accept *
+TransPort 127.0.0.1:9040
+DNSPort 127.0.0.1:9053
+ControlPort 127.0.0.1:9051
+CookieAuthentication 1
+AutomapHostsOnResolve 1
+VirtualAddrNetworkIPv4 10.192.0.0/10
+Log notice stdout

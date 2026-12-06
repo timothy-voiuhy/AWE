@@ -1,8 +1,9 @@
+import { uiFonts, useAppSettings } from '../settings/preferences'
 import { ExecutionPreflight, useExecutionPreflight } from '../operations/ExecutionPreflight'
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import cytoscape, { type Core } from 'cytoscape'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 
 import { api, type GraphBundle, type GraphEntity, type GraphRelationship } from '../../api/client'
 import { OptionsMenu } from '../../components/OptionsMenu'
@@ -63,15 +64,18 @@ function graphAdjacency(graph: GraphBundle) {
 }
 
 export function NetworkGraphPage() {
+  const appPreferences = useAppSettings()
   const { projectId = '' } = useParams()
+  const [linkParams] = useSearchParams()
+  const linkedEntity = linkParams.get('entity') || '', linkedInvestigation = linkParams.get('investigation') || ''
   const queryClient = useQueryClient()
   const cyRef = useRef<Core | null>(null)
   const canvasSnapshotRef = useRef<{ graphKey: string; layoutKey: string; positions: Record<string, { x: number; y: number }>; zoom: number; pan: { x: number; y: number } } | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const minimapRef = useRef<HTMLCanvasElement>(null)
-  const [investigationId, setInvestigationId] = useState('')
-  const [selectedId, setSelectedId] = useState('')
-  const [focusId, setFocusId] = useState('')
+  const [investigationId, setInvestigationId] = useState(linkedInvestigation)
+  const [selectedId, setSelectedId] = useState(linkedEntity)
+  const [focusId, setFocusId] = useState(linkedEntity)
   const [focusDepth, setFocusDepth] = useState(1)
   const [graphExpanded, setGraphExpanded] = useState(false)
   const [graphOrientation, setGraphOrientation] = useState<'portrait' | 'landscape'>('portrait')
@@ -139,7 +143,7 @@ export function NetworkGraphPage() {
     setPathEdgeIds([])
   }, [focusId])
   useEffect(() => {
-    setSelectedIds([])
+    setSelectedIds(linkedEntity && (!linkedInvestigation || linkedInvestigation === investigationId) ? [linkedEntity] : [])
     setNeighborhoodOnly(false)
     setComponentOnly(false)
     setSelectionMenuOpen(false)
@@ -153,7 +157,7 @@ export function NetworkGraphPage() {
     historySkipKeyRef.current = ''
     setHistoryAvailable({ undo: false, redo: false })
     skipPreferencePersistRef.current = false
-  }, [investigationId])
+  }, [investigationId, linkedEntity, linkedInvestigation])
   const selectionSetsKey = `awe:graph-selection-sets:${projectId}:${investigationId}`
   useEffect(() => {
     selectionSetsReadyRef.current = false
@@ -551,6 +555,15 @@ export function NetworkGraphPage() {
   }, [selectedIds, selectedId, pathNodeIds, pathEdgeIds, renderSignature, relationshipSignature])
 
   useEffect(() => { cyRef.current?.boxSelectionEnabled(lassoMode) }, [lassoMode])
+  useEffect(() => {
+    const graph = cyRef.current
+    if (!graph) return
+    const palette = getComputedStyle(document.documentElement), color = (name: string) => palette.getPropertyValue(`--awe-${name}`).trim()
+    graph.style().selector('node').style({ color: color('text'), 'font-family': uiFonts[appPreferences.appearance.uiFont], 'border-color': color('border') })
+      .selector('node[kind = "target"], node:selected, node.hovered, node.zoom-label').style({ 'text-background-color': color('bg'), 'text-border-color': color('border') })
+      .selector('edge').style({ color: color('text'), 'line-color': color('subtle'), 'target-arrow-color': color('muted') })
+      .selector('edge.hovered').style({ 'line-color': color('accent'), 'target-arrow-color': color('accent'), 'text-background-color': color('bg') }).update()
+  }, [appPreferences, renderSignature, relationshipSignature])
 
   const createInvestigation = useMutation({ mutationFn: () => api.createInvestigation(projectId, 'New investigation'), onSuccess: item => { setInvestigationId(item.id); void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'investigations'] }) } })
   const createEntity = useMutation({ mutationFn: () => api.createGraphEntity(projectId, investigationId, { ...entityDraft, data: {}, confidence: 1, severity: '', scope: 'unknown', x: 0, y: 0 }), onSuccess: () => { setEntityDraft({ kind: 'custom', label: '', value: '' }); void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'investigation-graph', investigationId] }) } })
@@ -748,7 +761,7 @@ export function NetworkGraphPage() {
     const ids = selectedIds.length ? selectedIds : selected ? [selected.id] : []
     const collection = cy.collection()
     ids.forEach(id => { const node = cy.$id(id); if (node.length) collection.merge(node) })
-    if (collection.length) { cy.animate({ fit: { eles: collection, padding: 70 }, duration: 250 }); setNotice(`Zoomed to ${collection.length} selected entit${collection.length === 1 ? 'y' : 'ies'}.`) }
+    if (collection.length) { cy.animate({ fit: { eles: collection, padding: 70 }, duration: document.documentElement.dataset.aweMotion === 'reduce' ? 0 : 250 }); setNotice(`Zoomed to ${collection.length} selected entit${collection.length === 1 ? 'y' : 'ies'}.`) }
     else setNotice('No selected entities are in the current rendered view.')
   }
   const resetGraphView = () => {
@@ -786,7 +799,7 @@ export function NetworkGraphPage() {
       const nextDistance = dx * dx + dy * dy
       if (nextDistance < distance) { distance = nextDistance; nearest = node }
     })
-    cy.animate({ center: { eles: nearest } }, { duration: 250 })
+    cy.animate({ center: { eles: nearest } }, { duration: document.documentElement.dataset.aweMotion === 'reduce' ? 0 : 250 })
   }
 
   const graphStatus = <div className="graph-status-stack">
@@ -805,7 +818,7 @@ export function NetworkGraphPage() {
       <hr />
       <span className="graph-options-heading">Graph layout</span>
       <button type="button" onClick={() => cyRef.current?.fit(undefined, 40)}>Fit graph</button>
-      <button type="button" onClick={() => cyRef.current?.layout({ name: 'cose', animate: true, padding: 40, numIter: 250 }).run()}>Auto layout</button>
+      <button type="button" onClick={() => cyRef.current?.layout({ name: 'cose', animate: document.documentElement.dataset.aweMotion !== 'reduce', padding: 40, numIter: 250 }).run()}>Auto layout</button>
       <button type="button" onClick={() => setGraphOrientation(value => value === 'portrait' ? 'landscape' : 'portrait')}>Rotate to {graphOrientation === 'portrait' ? 'landscape' : 'portrait'}</button>
       <button type="button" onClick={() => setGraphExpanded(value => !value)}>{graphExpanded ? 'Exit full workspace' : 'View full workspace'}</button>
       <button type="button" onClick={() => setDisplayMenuOpen(value => !value)}>Display &amp; relationships</button>

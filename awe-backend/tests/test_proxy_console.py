@@ -114,7 +114,7 @@ async def test_console_controls_real_http_listener_and_recovers_when_offline(mon
         async def request(self, *args): return ProxyResponse(200, 'OK', 'HTTP/1.1', [], b'fixture')
         async def aclose(self): pass
     monkeypatch.setattr(server_module, 'UpstreamClient', lambda **kwargs: Upstream())
-    server = ProxyServer(port=0)
+    server = ProxyServer(port=0, http3=False)
     runner = asyncio.create_task(server.start())
     for _ in range(100):
         if server._server: break
@@ -201,10 +201,85 @@ def test_console_routes_require_authentication_and_csrf(monkeypatch, tmp_path):
                         admin_password_hash=hash_password('proxy-console-fixture-password'), workspace_dir=tmp_path)
     monkeypatch.setattr(routes, '_call', lambda *args, **kwargs: {'settings': DEFAULTS, 'stats': {}})
     client = TestClient(create_app(settings))
-    for path in ['/proxy/status', '/proxy/logs', '/proxy/activity', '/proxy/pending']:
+    for path in ['/proxy/status', '/proxy/logs', '/proxy/activity', '/proxy/activity/page', '/proxy/pending']:
         assert client.get('/api/v1' + path).status_code == 401
     assert client.patch('/api/v1/proxy/settings', json={'paused': True}).status_code == 401
     login = client.post('/api/v1/auth/login', json={'username': 'admin', 'password': 'proxy-console-fixture-password'})
     assert login.status_code == 200
     assert client.patch('/api/v1/proxy/settings', json={'paused': True}).status_code == 403
     assert client.patch('/api/v1/proxy/settings', json={'paused': True}, headers={CSRF_HEADER: login.json()['csrf_token']}).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_activity_pages_are_bounded_filterable_and_stable_during_new_captures():
+    import copy
+    import re
+
+    def document(number):
+        return {'_id': ObjectId(f'{number:024x}'), 'project_id': 'alpha' if number % 2 else None,
+                'host': 'literal[1].test', 'path': f'/capture/{number}', 'method': 'GET',
+                'status_code': 200, 'timestamp': '2026-12-05T12:00:00Z',
+                'request': {'url': f'https://literal[1].test/capture/{number}', 'body': 'large', 'headers': {'cookie': 'secret'}},
+                'response': {'body': 'large-response', 'headers': {}}}
+
+    def field(doc, name):
+        value = doc
+        for part in name.split('.'):
+            value = value.get(part, {}) if isinstance(value, dict) else {}
+        return value
+
+    def matches(doc, query):
+        for key, value in query.items():
+            if key == '$or':
+                if not any(matches(doc, clause) for clause in value): return False
+            elif isinstance(value, dict) and '$lt' in value:
+                if not doc[key] < value['$lt']: return False
+            elif isinstance(value, dict) and '$regex' in value:
+                if not re.search(value['$regex'], str(field(doc, key)), re.I): return False
+            elif doc.get(key) != value:
+                return False
+        return True
+
+    class Cursor:
+        def __init__(self, docs): self.docs = docs
+        def sort(self, key, direction): self.docs.sort(key=lambda doc: doc[key], reverse=direction == -1); return self
+        def limit(self, value):
+            assert value == 21
+            self.docs = self.docs[:value]
+            return self
+        def __iter__(self): return iter(self.docs)
+
+    class Collection:
+        docs = [document(index) for index in range(1, 46)]
+        def find(self, query, projection):
+            self.query, self.projection = query, projection
+            docs = [copy.deepcopy(doc) for doc in self.docs if matches(doc, query)]
+            for doc in docs:
+                for key in projection:
+                    parent, child = key.split('.')
+                    doc[parent].pop(child, None)
+            return Cursor(docs)
+
+    collection = Collection()
+    class Factory:
+        def traffic(self): return collection
+    app = FastAPI(); app.include_router(routes.router)
+    app.dependency_overrides[get_repository_factory] = Factory
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+        first = (await client.get('/proxy/activity/page')).json()
+        assert len(first['items']) == 20 and first['items'][0]['path'] == '/capture/45'
+        assert 'body' not in first['items'][0]['request'] and 'headers' not in first['items'][0]['response']
+        assert collection.projection == {'request.body': 0, 'request.headers': 0, 'response.body': 0, 'response.headers': 0}
+        collection.docs.append(document(46))
+        second = (await client.get('/proxy/activity/page', params={'before': first['next_cursor']})).json()
+        third = (await client.get('/proxy/activity/page', params={'before': second['next_cursor']})).json()
+        assert [len(page['items']) for page in (first, second, third)] == [20, 20, 5]
+        assert len({item['id'] for page in (first, second, third) for item in page['items']}) == 45
+        assert third['next_cursor'] is None
+        filtered = (await client.get('/proxy/activity/page', params={'project_id': 'unassigned', 'search': '[1]'})).json()
+        assert len(filtered['items']) == 20 and all(item['project_id'] is None for item in filtered['items'])
+        assert collection.query['project_id'] is None
+        assert (await client.get('/proxy/activity/page', params={'search': 'does-not-exist'})).json() == {'items': [], 'next_cursor': None}
+        assert len((await client.get('/proxy/activity/page', params={'search': '200'})).json()['items']) == 20
+        assert (await client.get('/proxy/activity/page', params={'search': '9' * 100})).json()['items'] == []
+        assert (await client.get('/proxy/activity/page?before=invalid')).status_code == 400

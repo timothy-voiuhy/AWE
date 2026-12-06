@@ -1,15 +1,20 @@
 const { app, BrowserWindow, session, ipcMain, dialog, Menu } = require('electron')
+// Browser traffic stays on its authenticated TCP proxy. AWE negotiates HTTP/3
+// with origins itself, so direct browser QUIC cannot bypass interception.
+app.commandLine.appendSwitch('disable-quic')
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1')
 const path = require('node:path')
 const fs = require('node:fs')
 const { Runtime } = require('./runtime.cjs')
+const { ModelDrafts } = require('./model-drafts.cjs')
 const { installPreferences } = require('./preferences.cjs')
+const { readSettings } = require('./app-settings.cjs')
 const { installDecoderWorkspaces } = require('./decoder-workspaces.cjs')
 const { installComparerWorkspaces } = require('./comparer-workspaces.cjs')
 const { Tabs } = require('./tabs.cjs')
 const { installWindowShortcuts } = require('./shortcuts.cjs')
 let runtime, tabs, window, decoderWorkspaces, comparerWorkspaces, closing = false
 function startup(status) { if (window && !window.isDestroyed()) window.webContents.send('awe:startup', status) }
-app.commandLine.appendSwitch('disable-quic')
 async function boot() {
   Menu.setApplicationMenu(null)
   const locator = path.join(app.getPath('userData'), 'location.json')
@@ -30,10 +35,20 @@ async function boot() {
   fs.mkdirSync(data, { recursive: true, mode: 0o700 })
   fs.mkdirSync(path.join(data, 'application-session'), { recursive: true })
   runtime = new Runtime(app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '../..'), data, app.isPackaged)
-  window = new BrowserWindow({ width: 1400, height: 900, title: 'AWE', backgroundColor: '#0d111b', icon: path.join(__dirname, 'startup/awe.png'), webPreferences: { additionalArguments: ['--awe-persisted-preferences', '--awe-decoder-workspaces', '--awe-comparer-workspaces'], session: session.fromPath(path.join(data, 'application-session')), preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
-  installPreferences(ipcMain, path.join(data, 'ui-preferences.json'), event => {
+  window = new BrowserWindow({ width: 1400, height: 900, title: 'AWE', backgroundColor: '#0d111b', icon: path.join(__dirname, 'startup/awe.png'), webPreferences: { additionalArguments: ['--awe-app-settings', '--awe-persisted-preferences', '--awe-decoder-workspaces', '--awe-comparer-workspaces', '--awe-model-drafts'], session: session.fromPath(path.join(data, 'application-session')), preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
+  let appSettings
+  const preferences = installPreferences(ipcMain, path.join(data, 'ui-preferences.json'), event => {
     try { return event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame && new URL(event.senderFrame.url).origin === runtime.origin } catch { return false }
+  }, {
+    onChange: value => { appSettings = value; tabs?.applySettings() },
+    clearPermissions: () => tabs?.clearPermissionGrants(),
+    chooseDownloadDirectory: async () => {
+      const choose = () => dialog.showOpenDialog(window, { title: 'Choose download folder', properties: ['openDirectory', 'createDirectory'] })
+      const result = await (tabs ? tabs.withDialog(choose) : choose())
+      return result.canceled ? null : result.filePaths[0]
+    },
   })
+  appSettings = readSettings(preferences.snapshot())
   decoderWorkspaces = installDecoderWorkspaces(ipcMain, path.join(data, 'decoder-workspaces'), event => {
     try { return event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame && new URL(event.senderFrame.url).origin === runtime.origin } catch { return false }
   })
@@ -62,7 +77,8 @@ async function boot() {
     if (!response.ok) { const detail = await response.json().catch(() => ({})); throw Error(`${method} ${route}: ${JSON.stringify(detail.detail || response.status)}`) }
     return response.status === 204 ? undefined : response.json()
   }
-  tabs = new Tabs(window, runtime, api)
+  const modelDrafts = new ModelDrafts(path.join(data, 'model-drafts'))
+  tabs = new Tabs(window, runtime, api, () => appSettings)
   ipcMain.handle('awe:desktop', async (event, operation, data) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || new URL(event.senderFrame.url).origin !== runtime.origin) throw Error('Untrusted desktop IPC sender')
     if (!data || typeof data !== 'object') throw Error('Invalid desktop request')
@@ -70,14 +86,23 @@ async function boot() {
     await api('/auth/session')
     const { project, id } = data
     if (!/^[a-z0-9]{16}$/.test(project)) throw Error('Invalid project')
-    if (operation === 'list') { await api(`/projects/${project}`); return tabs.list(project) }
-    if (operation === 'create') return tabs.create(project, data.context || 'default')
-    if (operation === 'navigate') return tabs.navigate(project, id, data.url)
+    if (operation === 'model-draft') { await api(`/projects/${project}`); return modelDrafts.request(project, id, data.action, data.draft) }
+    if (operation === 'open-external') {
+      await api(`/projects/${project}`)
+      const url = new URL(data.url)
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw Error('Only HTTP and HTTPS links can be opened externally')
+      return require('electron').shell.openExternal(url.href)
+    }
+    if (operation === 'list') { await api(`/projects/${project}`); await tabs.refreshProjectSettings(project); return tabs.list(project) }
+    if (operation === 'refresh-project-settings') return tabs.refreshProjectSettings(project)
+    if (operation === 'refresh-routing') return tabs.refreshRouting(project, id)
+    if (operation === 'create') return tabs.create(project, data.context || appSettings.browser.defaultSession)
+    if (operation === 'navigate') { await tabs.refreshProjectSettings(project); return tabs.navigate(project, id, data.url) }
     if (operation === 'close') return tabs.close(project, id)
     if (operation === 'capture') return tabs.capture(project, id)
     if (operation === 'extensions') return tabs.extensions.request(project,id,data.command,data)
     if (operation === 'show') { if (![data.bounds?.x, data.bounds?.y, data.bounds?.width, data.bounds?.height].every(Number.isFinite)) throw Error('Invalid view bounds'); return tabs.show(project, id, data.bounds) }
-    if (operation === 'action') return tabs.action(project, id, data.action, data.value)
+    if (operation === 'action') { if (['reload', 'back', 'forward'].includes(data.action)) await tabs.refreshProjectSettings(project); return tabs.action(project, id, data.action, data.value) }
     if (operation === 'reset') { const answer = await tabs.withDialog(() => dialog.showMessageBox(window, { message: 'Clear this browser session and close its tabs?', buttons: ['Cancel', 'Clear'], defaultId: 0, cancelId: 0 })); if (answer.response === 1) return tabs.reset(project, data.context || 'default'); return }
     throw Error('Unknown desktop operation')
   })
@@ -95,9 +120,9 @@ async function boot() {
         return
       }
       const projects = await api('/projects')
-      const results = await Promise.all(projects.flatMap(project => [api(`/projects/${project.id}/pipeline-runs`).catch(() => []), api(`/projects/${project.id}/sessions/interactive`).catch(() => [])]))
+      const results = await Promise.all(projects.flatMap(project => [api(`/projects/${project.id}/transforms/jobs`).catch(() => []), api(`/projects/${project.id}/sessions/interactive`).catch(() => [])]))
       const active = results.flat().some(run => ['running', 'queued', 'stopping', 'active', 'listening', 'starting'].includes(run.status))
-      if (active && (await dialog.showMessageBox(window, { message: 'AWE jobs are active. Quit and interrupt them?', buttons: ['Keep running', 'Quit'], defaultId: 0 })).response === 0) return
+      if (active && appSettings.workspace.confirmQuit && (await dialog.showMessageBox(window, { message: 'AWE jobs are active. Quit and interrupt them?', buttons: ['Keep running', 'Quit'], defaultId: 0 })).response === 0) return
       closing = true; await Promise.all([decoderWorkspaces.flush(), comparerWorkspaces.flush()]); await tabs.shutdown(); await runtime.stop(); app.quit()
     }).catch(async () => { closing = true; await Promise.all([decoderWorkspaces.flush(), comparerWorkspaces.flush()]); await tabs.shutdown(); await runtime.stop(); app.quit() })
   })

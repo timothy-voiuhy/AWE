@@ -1,6 +1,7 @@
 import asyncio
 import secrets
 import threading
+from contextvars import copy_context
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -54,7 +55,8 @@ class IntruderJobManager:
         event = threading.Event()
         with self.lock:
             self.cancel_events[job.id] = event
-        threading.Thread(target=self._run, args=(job.id, project_id, request, event),
+        context = copy_context()
+        threading.Thread(target=context.run, args=(self._run, job.id, project_id, request, event),
                          daemon=True, name=f"awe-intruder-{job.id}").start()
         return self.get(project_id, job.id)
 

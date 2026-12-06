@@ -1,12 +1,14 @@
 FROM golang:1.24-alpine AS pty-build
 WORKDIR /build
 COPY awe-backend/pty-runner/main.go ./main.go
+ENV GOTOOLCHAIN=auto
 RUN CGO_ENABLED=0 go build -o /pty-runner main.go
 
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src
 
 WORKDIR /app
 
@@ -24,7 +26,7 @@ COPY awe-backend /app/awe-backend
 COPY --from=pty-build /pty-runner /usr/local/lib/awe/pty-runner
 RUN python -m pip install --no-deps --no-build-isolation /app/awe-backend
 
-# Shared runtime modules used by the backend's pipeline, repository, container,
+# Shared runtime modules used by the backend's repository, container,
 # parser, and proxy services.
 COPY src /app/src
 COPY dockerfiles /app/dockerfiles

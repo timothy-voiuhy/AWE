@@ -467,17 +467,29 @@ class DockerOperationManager:
             for source, mount in tool.get_volumes(str(output_dir), str(input_dir) if input_dir else None).items()
         }
         interactive = tool.execution_kind == "interactive"
+        from egress import policy
+        from egress.containers import options, project_for_output, validate_tool, image_scope
+        project_dir = project_for_output(output_dir)
         create = service._client().containers.create if interactive else service._client().containers.run
-        container = create(
-            image=tool.image,
-            command=["serve", "sh", "-c", command] if interactive else ["-c", command],
-            entrypoint=["/tmp/awe-pty-runner"] if interactive else ["sh"],
-            name=tool.container_name(),
-            volumes=volumes,
-            environment=environment or None,
-            labels={"awe.operation_id": oid, "awe.session": "true" if interactive else "false"},
-            detach=True,
-        )
+        selected_scope = image_scope(tool.image)
+        with policy.scope(selected_scope), policy.activity(project_dir):
+            validate_tool(project_dir, key, params)
+            routing = options(project_dir, service._client())
+            labels = {"awe.operation_id": oid, "awe.session": "true" if interactive else "false"}
+            if project_dir:
+                labels["awe.project_id"] = project_dir.name
+                labels['awe.routing_scope'] = selected_scope
+                with self._lock:
+                    self._items[oid].result['routing_scope'] = selected_scope
+            container = create(
+                image=tool.image,
+                command=["serve", "sh", "-c", command] if interactive else ["-c", command],
+                entrypoint=["/tmp/awe-pty-runner"] if interactive else ["sh"],
+                name=tool.container_name(), volumes=volumes, environment=environment or None,
+                labels=labels, detach=True, **routing,
+            )
+        if routing:
+            self._log(oid, f"{prefix}Traffic routing: Tor (TCP only; direct egress blocked)")
         with self._lock:
             self._containers.setdefault(oid, []).append(container)
             self._items[oid].result["active_container_id"] = container.id

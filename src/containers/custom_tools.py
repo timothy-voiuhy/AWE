@@ -11,14 +11,14 @@ containers.tool_registry) and PARSERS (from containers.parsers) IN PLACE —
 those are shared dict objects every other module already holds a reference
 to via `from ... import TOOL_REGISTRY` etc., so in-place mutation (never
 reassignment) is what makes a newly-registered tool immediately visible
-everywhere (Docker Manager's Images/Launch tabs, the pipeline executor)
+everywhere (Docker Manager's Images/Launch tabs, transform execution)
 without an app restart.
 
 load_custom_tools() is called once at app startup (see awe.py) and is
 best-effort: one tool with a broken tool.json is skipped and logged, it
 never aborts the scan or crashes the app. A tool whose parser.py fails to
 import is still registered in TOOL_REGISTRY (so it's buildable/runnable)
-but left out of PARSERS — the pipeline executor already tolerates a missing
+but left out of PARSERS — transform execution already tolerates a missing
 parser (zero structured results, no crash).
 
 register_custom_tool() is the interactive path used by the "Add Custom

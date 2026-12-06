@@ -13,7 +13,7 @@ class DockerService:
         result = []
         for container in self._client().containers.list(all=True, filters={"name": "awe_"}):
             tags = container.image.tags
-            result.append(DockerContainer(id=container.short_id, name=container.name, image=tags[0] if tags else container.image.short_id, status=container.status, created=container.attrs.get("State", {}).get("StartedAt", container.attrs.get("Created", "")), is_service=container.name in self.SERVICE_CONTAINERS))
+            result.append(DockerContainer(id=container.short_id, name=container.name, image=tags[0] if tags else container.image.short_id, status=container.status, created=container.attrs.get("State", {}).get("StartedAt", container.attrs.get("Created", "")), is_service=container.name in self.SERVICE_CONTAINERS or bool(getattr(container, 'labels', {}).get('awe.tor.owner'))))
         return result
 
     def stop(self, container_id: str) -> None:
@@ -26,7 +26,7 @@ class DockerService:
         container = self._client().containers.get(container_id)
         if not container.name.startswith("awe_"):
             raise PermissionError("Only AWE containers can be managed")
-        if container.name not in self.SERVICE_CONTAINERS:
+        if container.name not in self.SERVICE_CONTAINERS and not getattr(container, 'labels', {}).get('awe.tor.owner'):
             raise PermissionError("Only AWE service containers can be restarted")
         container.start()
 
@@ -34,7 +34,7 @@ class DockerService:
         container = self._client().containers.get(container_id)
         if not container.name.startswith("awe_"):
             raise PermissionError("Only AWE containers can be managed")
-        if container.name in self.SERVICE_CONTAINERS:
+        if container.name in self.SERVICE_CONTAINERS or getattr(container, 'labels', {}).get('awe.tor.owner'):
             raise PermissionError("Service containers cannot be removed")
         container.remove(force=True)
 
@@ -141,7 +141,7 @@ class DockerService:
     def prune(self) -> int:
         removed=0
         for container in self._client().containers.list(all=True, filters={"name":"awe_"}):
-            if container.status in ("exited","dead","created") and container.name not in self.SERVICE_CONTAINERS: container.remove(force=True); removed+=1
+            if container.status in ("exited","dead","created") and container.name not in self.SERVICE_CONTAINERS and not getattr(container, 'labels', {}).get('awe.tor.owner'): container.remove(force=True); removed+=1
         return removed
 
     def logs(self, container_id: str, tail: int = 500) -> list[str]:

@@ -132,15 +132,19 @@ class DockerManager:
         network: str = "bridge",
     ):
         """Start a detached container; return the Container object."""
-        return self._get_client().containers.run(
-            image=image,
-            command=command,
-            name=name,
-            volumes=volumes,
-            environment=environment or {},
-            network=network,
-            detach=True,
-        )
+        from pathlib import Path
+        from egress import policy
+        from egress.containers import options, project_for_output, image_scope
+        directory = next((project_for_output(Path(source)) for source, mount in volumes.items()
+                          if isinstance(mount, dict) and mount.get('bind') == '/output'), None)
+        with policy.scope(image_scope(image)), policy.activity(directory):
+            routing = options(directory, self._get_client())
+            return self._get_client().containers.run(
+                image=image, command=command, name=name, volumes=volumes,
+                environment=environment or {}, detach=True,
+                labels={'awe.project_id': directory.name, 'awe.routing_scope':image_scope(image)} if directory else {},
+                **(routing or {'network': network}),
+            )
 
     def list_awe_containers(self) -> list[dict]:
         """All containers whose name starts with 'awe_'."""
@@ -197,7 +201,8 @@ class DockerManager:
         removed = 0
         for info in self.list_awe_containers():
             if (info["status"] in ("exited", "dead", "created")
-                    and info["name"] not in self.SERVICE_CONTAINERS):
+                    and info["name"] not in self.SERVICE_CONTAINERS
+                    and not info['name'].startswith('awe_tor_')):
                 self.remove_container(info["full_id"])
                 removed += 1
         return removed

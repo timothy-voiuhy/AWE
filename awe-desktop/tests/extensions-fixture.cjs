@@ -50,11 +50,11 @@ app.whenReady().then(async()=>{
     return tabs.attach(row,ses)
   }
   tabs.extensions.confirm=async()=>true
-  dialog.showOpenDialog=async(_window,options)=>({canceled:false,filePaths:[options.properties.includes('openFile')?global.extensionFixture.archive:path.join(__dirname,'fixtures/extension')]})
+  dialog.showOpenDialog=async(_window,options)=>({canceled:false,filePaths:[options.properties.includes('openFile')?global.extensionFixture.archive:global.extensionFixture.unpacked]})
   let row=[...tabs.rows.values()].find(item=>item.context==='default')
   if(!row)row=await tabs.create(project,'default')
   row.url=target
-  global.extensionFixture={tabs,window,project,target,origin,archive,crx}
+  global.extensionFixture={tabs,window,project,target,origin,archive,crx,unpacked:path.join(__dirname,'fixtures/extension')}
   ipcMain.handle('awe:desktop',(event,operation,values={})=>{
     if(event.sender!==window.webContents)throw Error('Untrusted sender')
     if(operation==='hide')return tabs.hide()

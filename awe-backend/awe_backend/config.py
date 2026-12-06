@@ -26,6 +26,15 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = 43200
     secure_cookies: bool = False
     browser_proxy_enabled: bool = True
+    crawler_browser_executable: str = ""
+    crawler_max_workers: int = Field(default=2, ge=1, le=16)
+    crawler_worker_cpu_cores: int = Field(default=1, ge=0, le=256)
+    crawler_worker_nice: int = Field(default=10, ge=0, le=19)
+    crawler_worker_shutdown_seconds: int = Field(default=10, ge=2, le=60)
+    tor_gateway_image: str = "awe/tor-gateway:1"
+    tor_docker_network: str = ""
+    tor_memory_limit: str = "256m"
+    tor_bootstrap_timeout: int = Field(default=120, ge=5, le=600)
     browser_proxy_host: str = "127.0.0.1"
     browser_proxy_port: int = 8080
     proxy_control_host: str = "127.0.0.1"
@@ -36,6 +45,8 @@ class Settings(BaseSettings):
     proxy_password: str = ""
     session_max_per_project: int = 4
     session_idle_seconds: int = 3600
+    docker_terminal_max_sessions: int = Field(default=16, ge=1, le=128)
+    docker_terminal_shell_image: str = "busybox:1.37.0-musl"
     callback_bind_host: str = "127.0.0.1"
     callback_advertise_host: str = "127.0.0.1"
     callback_port_start: int = 45000

@@ -65,3 +65,11 @@ test('the preload never makes synchronous preference calls on older development 
     process: { argv: [] },
   })
 })
+test('active Models selection persists across Desktop restarts with validated identifiers', t => {
+  const file = workspace(t), store = new Preferences(file)
+  store.set('awe-models:abcdefghijklmnop:active', 'a'.repeat(32))
+  assert.equal(new Preferences(file).snapshot()['awe-models:abcdefghijklmnop:active'], 'a'.repeat(32))
+  assert.throws(() => store.set('awe-models:abcdefghijklmnop:active', '../model'))
+  store.set('awe-models:abcdefghijklmnop:active', '')
+  assert.equal(new Preferences(file).snapshot()['awe-models:abcdefghijklmnop:active'], '')
+})

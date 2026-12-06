@@ -1,23 +1,23 @@
 .transform-workspace-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
 .catalog-switch { display: flex; align-items: center; gap: 4px; }
-.catalog-switch button {padding: min(9px, var(--button-padding-block)) 12px; background: transparent; color: #a6adc8; border: 1px solid transparent; font-size: 12px; }
-.catalog-switch button[aria-pressed=true] { background: #1e2a3b; border-color: #454f66; color: #89b4fa; }
-.catalog-switch span { display: inline-block; margin-left: 6px; padding: 2px 5px; background: #313244; border-radius: 4px; color: #bac2de; font-size: 10px; }
+.catalog-switch button {padding: min(9px, var(--button-padding-block)) 12px; background: transparent; color: var(--awe-muted, #a6adc8); border: 1px solid transparent; font-size: 12px; }
+.catalog-switch button[aria-pressed=true] { background: var(--awe-raised, #1e2a3b); border-color: var(--awe-border, #454f66); color: var(--awe-accent, #89b4fa); }
+.catalog-switch span { display: inline-block; margin-left: 6px; padding: 2px 5px; background: var(--awe-border, #313244); border-radius: 4px; color: var(--awe-text, #bac2de); font-size: 10px; }
 .catalog-header-actions { display: flex; align-items: center; gap: 7px; }
-.catalog-search-toggle, .catalog-search-close { display: grid; place-items: center; width: 32px;height: min(32px, var(--button-height));padding: min(6px, var(--button-padding-block)) 6px; background: transparent; color: #a6adc8; border: 1px solid #45475a; border-radius: 6px; }
-.catalog-search-toggle:hover, .catalog-search-toggle[aria-expanded=true] { color: #89b4fa; background: #1e2a3b; border-color: #89b4fa; }
+.catalog-search-toggle, .catalog-search-close { display: grid; place-items: center; width: 32px;height: min(32px, var(--button-height));padding: min(6px, var(--button-padding-block)) 6px; background: transparent; color: var(--awe-muted, #a6adc8); border: 1px solid var(--awe-border, #45475a); border-radius: 6px; }
+.catalog-search-toggle:hover, .catalog-search-toggle[aria-expanded=true] { color: var(--awe-accent, #89b4fa); background: var(--awe-raised, #1e2a3b); border-color: var(--awe-accent, #89b4fa); }
 .catalog-search-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.catalog-search-bar { position: sticky; top: 12px; z-index: 12; display: grid; gap: 8px; margin: 12px 0; padding: 12px; border-color: #566786; box-shadow: 0 8px 24px #0004; }
+.catalog-search-bar { position: sticky; top: 12px; z-index: 12; display: grid; gap: 8px; margin: 12px 0; padding: 12px; border-color: var(--awe-border, #566786); box-shadow: 0 8px 24px #0004; }
 .catalog-search-input { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .catalog-search-input input { min-width: 0; flex: 1; font-size: 12px; }
 .catalog-search-input button { flex-shrink: 0; font-size: 11px; }
 .catalog-search-close { font-size: 20px !important; }
-.catalog-search-bar > span { color: #a6adc8; font-size: 11px; }
+.catalog-search-bar > span { color: var(--awe-muted, #a6adc8); font-size: 11px; }
 .network-transforms-page .graph-tool-catalog { margin-top: 12px; }
 .network-transforms-page .graph-tool-catalog > header > div { display: grid; gap: 5px; }
 .network-transforms-page .graph-catalog-row { font-size: 12px; padding: 14px; gap: 10px; }
 .network-transforms-page .graph-catalog-row b { font-size: 14px; }
 .network-transforms-page .graph-catalog-row span, .network-transforms-page .graph-catalog-row strong { font-size: 11px; }
 .network-transforms-page .graph-catalog-row p { font-size: 12px; line-height: 1.5; }
-.tool-management-notice { position: fixed; bottom: 24px; right: 24px; z-index: 50; max-width: calc(100vw - 48px); margin: 0; padding: 14px 18px; background: #20332c; border: 1px solid #527454; border-radius: 8px; box-shadow: 0 8px 24px #0005; font-size: 12px; }
+.tool-management-notice { position: fixed; bottom: 24px; right: 24px; z-index: 50; max-width: calc(var(--awe-vw, 100vw) - 48px); margin: 0; padding: 14px 18px; background: var(--awe-success-bg, #20332c); border: 1px solid var(--awe-success, #527454); border-radius: 8px; box-shadow: 0 8px 24px #0005; font-size: 12px; }
 @media (max-width: 480px) { .transform-workspace-header { padding: 8px; } .catalog-switch button {padding: min(8px, var(--button-padding-block)) 8px; } }
