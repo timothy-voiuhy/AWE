@@ -4,10 +4,10 @@
 .mcp-page .panel > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .mcp-page label { display: grid; gap: 7px; }
 .mcp-page input:not([type="checkbox"]) { width: 100%; min-width: 0; }
-.mcp-page fieldset { min-width: 0; border: 1px solid var(--awe-border, #303d4c); border-radius: 8px; padding: 12px; display: grid; gap: 12px; }
+.mcp-page fieldset { min-width: 0; margin: 0; border: 1px solid var(--awe-border, #303d4c); border-radius: 8px; padding: 12px; display: grid; gap: 12px; align-content: start; }
 .mcp-page fieldset label { display: flex; align-items: center; gap: 8px; }
 .mcp-page input[type="checkbox"] { width: auto; }
-.mcp-form { display: grid; gap: 16px; margin-top: 14px; }
+.mcp-form { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; margin-top: 14px; }
 .mcp-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
 .mcp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
 .mcp-page pre { overflow: auto; max-height: 360px; padding: 14px; background: var(--awe-bg, #10151c); border-radius: 8px; }
@@ -19,3 +19,38 @@
 .mcp-modules small { margin-top: auto; }
 .mcp-secret { border-color: var(--awe-accent, #8eb9ff); }
 .mcp-page td code { overflow-wrap: anywhere; }
+.mcp-grant-basics { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 14px; align-items: end; }
+.mcp-grant-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(310px, 1fr); gap: 16px; align-items: start; }
+.mcp-grant-scope { display: grid; min-width: 0; gap: 14px; align-content: start; }
+.mcp-page .mcp-grant fieldset { gap: 10px; }
+.mcp-grant legend { padding: 0 5px; font-weight: 600; }
+.mcp-picker-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mcp-selection-count { color: var(--awe-muted, #9ba9bb); font-size: 11px; white-space: nowrap; }
+.mcp-page .mcp-grant fieldset label { align-items: flex-start; line-height: 1.4; }
+.mcp-page .mcp-grant input[type="checkbox"] { flex: 0 0 15px; width: 15px; height: 15px; margin: 2px 0 0; accent-color: var(--awe-accent, #8eb9ff); }
+.mcp-module-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; max-height: 256px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; align-content: start; padding: 2px; }
+.mcp-project-options { display: grid; gap: 4px; max-height: 128px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+.mcp-page .mcp-choice { min-width: 0; min-height: 32px; padding: 6px 8px; border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
+.mcp-choice > span { min-width: 0; overflow-wrap: anywhere; }
+.mcp-choice:hover { background: var(--awe-hover, #182330); }
+.mcp-choice:has(input:checked) { background: var(--awe-selected, #1a2b3d); border-color: var(--awe-border, #303d4c); }
+.mcp-choice:has(input:disabled) { cursor: default; }
+.mcp-picker-empty { grid-column: 1 / -1; padding: 8px; margin: 0; }
+.mcp-global-access { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--awe-border, #303d4c); }
+.mcp-permission-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mcp-permission > span { display: grid; gap: 3px; }
+.mcp-permission b { font-weight: 600; text-transform: capitalize; }
+.mcp-permission small { color: var(--awe-muted, #9ba9bb); font-size: 11px; line-height: 1.4; }
+.mcp-grant-footer { display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding-top: 12px; border-top: 1px solid var(--awe-border, #303d4c); }
+.mcp-grant-footer .error { margin: 0 auto 0 0; }
+.mcp-grant-footer button { flex: 0 0 auto; }
+@media (max-width: 1050px) {
+  .mcp-grant-layout { grid-template-columns: minmax(0, 1fr); }
+  .mcp-grant-scope { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@media (max-width: 650px) {
+  .mcp-grant-basics { grid-template-columns: minmax(0, 1fr) 120px; gap: 10px; }
+  .mcp-grant-scope { grid-template-columns: minmax(0, 1fr); }
+  .mcp-module-options { grid-template-columns: minmax(0, 1fr); max-height: 224px; }
+  .mcp-grant-footer { flex-wrap: wrap; }
+}

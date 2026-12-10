@@ -12,6 +12,34 @@ type Event = { grant_id: string; id: number; time: number; operation: string; pr
 const message = (error: unknown) => error instanceof Error ? error.message : 'Request failed'
 const time = (value: number) => new Date(value * 1000).toLocaleString()
 const lines = (value: string) => value.split('\n').map(line => line.trim()).filter(Boolean)
+const permissionOptions = [
+  { id: 'read', description: 'View project data' },
+  { id: 'write', description: 'Edit notes and documents' },
+  { id: 'execute', description: 'Run tests and operations' },
+  { id: 'admin', description: 'Delete and restore data' },
+]
+
+function ModulePicker({ catalog, selected, onChange }: { catalog: Module[]; selected: string[]; onChange: (value: string[]) => void }) {
+  const [query, setQuery] = useState('')
+  const all = selected.includes('*')
+  const filtered = catalog.filter(module => `${module.title} ${module.id}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const count = all ? catalog.length : catalog.filter(module => selected.includes(module.id)).length
+  return <fieldset className="mcp-module-picker">
+    <legend>Modules</legend>
+    <div className="mcp-picker-heading">
+      <label className="mcp-select-all"><input type="checkbox" checked={all} onChange={event => onChange(event.target.checked ? ['*'] : [])} /> All current and future modules</label>
+      <span className="mcp-selection-count" aria-live="polite">{count} / {catalog.length} selected</span>
+    </div>
+    <input type="search" aria-label="Search modules" placeholder="Find a module…" value={query} onChange={event => setQuery(event.target.value)} />
+    <div className="mcp-module-options" role="group" aria-label="Available modules">
+      {filtered.map(module => <label className="mcp-choice" key={module.id}>
+        <input type="checkbox" checked={all || selected.includes(module.id)} disabled={all} onChange={() => onChange(selected.includes(module.id) ? selected.filter(id => id !== module.id) : [...selected, module.id])} />
+        <span>{module.title}</span>
+      </label>)}
+      {!filtered.length && <p className="muted mcp-picker-empty" role="status">No modules match “{query}”.</p>}
+    </div>
+  </fieldset>
+}
 
 function ServerControls({ overview }: { overview: Overview }) {
   const cache = useQueryClient()
@@ -62,14 +90,37 @@ export function McpPage() {
     {overview.data && <>
       <ServerControls overview={overview.data} />
       <section className="panel"><header><b>Connection</b><span>Catalog {overview.data.catalog.catalog_version}</span></header><label>Streamable HTTP endpoint<input readOnly value={endpoint} aria-label="MCP endpoint" /></label><label>Client configuration<select value={format} onChange={event => setFormat(event.target.value)}><option value="codex-http">Codex · HTTP</option><option value="codex-stdio">Codex · stdio bridge</option><option value="claude-http">Claude Code · HTTP</option><option value="claude-stdio">Claude · stdio bridge</option></select></label><div className="mcp-actions"><button onClick={() => void copy(endpoint)}>Copy endpoint</button><button onClick={() => void copy(config)}>Copy client configuration</button><a href="/api/v1/integrations/mcp/skills.zip" download="awe-agent-skills.zip">Download all agent skills</a></div><details><summary>Client setup</summary><p className="muted">Provide AWE_MCP_TOKEN in your client’s environment or replace the placeholder in its private configuration. For stdio, install the backend package and use the absolute path to <code>awe-mcp</code> when it is outside your client’s PATH. The bridge connects to this running AWE instance.</p><pre>{config}</pre></details><p className="muted">Large outputs remain available for one hour.</p></section>
-      <section className="panel"><header><b>Create agent credential</b></header><form className="mcp-form" onSubmit={submit}>
-        <label>Name<input value={name} maxLength={120} required onChange={event => setName(event.target.value)} placeholder="Codex · research project" /></label>
-        <fieldset><legend>Modules</legend><label><input type="checkbox" checked={modules.includes('*')} onChange={event => setModules(event.target.checked ? ['*'] : [])} /> All current and future modules</label><div className="mcp-options">{overview.data.catalog.modules.map(module => <label key={module.id}><input type="checkbox" checked={modules.includes('*') || modules.includes(module.id)} disabled={modules.includes('*')} onChange={() => toggle(module.id, modules, setModules)} />{module.title}</label>)}</div></fieldset>
-        <fieldset><legend>Projects</legend><label><input type="checkbox" checked={selectedProjects.includes('*')} onChange={event => setSelectedProjects(event.target.checked ? ['*'] : [])} /> All current and future projects</label><div className="mcp-options">{projects.data?.map(project => <label key={project.id}><input type="checkbox" checked={selectedProjects.includes('*') || selectedProjects.includes(project.id)} disabled={selectedProjects.includes('*')} onChange={() => toggle(project.id, selectedProjects, setSelectedProjects)} />{project.name}</label>)}</div><label><input type="checkbox" checked={global} onChange={event => setGlobal(event.target.checked)} /> Allow shared and global operations</label><small className="muted">Shared proxy, global vault, Docker management, database, and project administration require global access.</small></fieldset>
-        <fieldset><legend>Permissions</legend><div className="mcp-options">{['read', 'write', 'execute', 'admin'].map(permission => <label key={permission}><input type="checkbox" checked={permissions.includes(permission)} onChange={() => toggle(permission, permissions, setPermissions)} />{permission}</label>)}</div><small className="muted">Read inspects data; write edits documents; execute runs testing and operational actions; admin allows deletion and restore operations. Existing approvals still apply.</small></fieldset>
-        <label>Expires in days<input type="number" value={days} min={1} max={365} required onChange={event => setDays(Number(event.target.value))} /></label>
-        <button disabled={create.isPending || !!issued || !modules.length || !permissions.length}>{create.isPending ? 'Creating…' : 'Create credential'}</button>
-        {create.isError && <p className="error" role="alert">{message(create.error)}</p>}
+      <section className="panel mcp-credential-panel"><header><b>Create agent credential</b></header><form className="mcp-form mcp-grant" onSubmit={submit}>
+        <div className="mcp-grant-basics">
+          <label>Name<input value={name} maxLength={120} required onChange={event => setName(event.target.value)} placeholder="Codex · research project" /></label>
+          <label>Expires in days<input type="number" value={days} min={1} max={365} required onChange={event => setDays(Number(event.target.value))} /></label>
+        </div>
+        <div className="mcp-grant-layout">
+          <ModulePicker catalog={overview.data.catalog.modules} selected={modules} onChange={setModules} />
+          <div className="mcp-grant-scope">
+            <fieldset className="mcp-project-picker"><legend>Projects</legend>
+              <label className="mcp-select-all"><input type="checkbox" checked={selectedProjects.includes('*')} onChange={event => setSelectedProjects(event.target.checked ? ['*'] : [])} /> All current and future projects</label>
+              <div className="mcp-project-options" role="group" aria-label="Available projects">
+                {projects.data?.map(project => <label className="mcp-choice" key={project.id}><input type="checkbox" checked={selectedProjects.includes('*') || selectedProjects.includes(project.id)} disabled={selectedProjects.includes('*')} onChange={() => toggle(project.id, selectedProjects, setSelectedProjects)} /><span>{project.name}</span></label>)}
+                {projects.isPending && <p className="muted mcp-picker-empty">Loading projects…</p>}
+                {projects.data?.length === 0 && <p className="muted mcp-picker-empty">No projects yet.</p>}
+              </div>
+              {projects.isError && <p className="error" role="alert">{message(projects.error)}</p>}
+              <div className="mcp-global-access"><label><input type="checkbox" checked={global} onChange={event => setGlobal(event.target.checked)} /> Allow shared and global operations</label><small className="muted">Required for shared proxy, global vault, Docker management, database, and project administration.</small></div>
+            </fieldset>
+            <fieldset className="mcp-permissions"><legend>Permissions</legend>
+              <div className="mcp-permission-options">{permissionOptions.map(permission => <label className="mcp-choice mcp-permission" key={permission.id}>
+                <input type="checkbox" aria-label={permission.id} checked={permissions.includes(permission.id)} onChange={() => toggle(permission.id, permissions, setPermissions)} />
+                <span><b>{permission.id}</b><small>{permission.description}</small></span>
+              </label>)}</div>
+              <small className="muted">Existing operation approvals still apply.</small>
+            </fieldset>
+          </div>
+        </div>
+        <footer className="mcp-grant-footer">
+          {create.isError && <p className="error" role="alert">{message(create.error)}</p>}
+          <button disabled={create.isPending || !!issued || !modules.length || !permissions.length}>{create.isPending ? 'Creating…' : 'Create credential'}</button>
+        </footer>
       </form></section>
       {issued && <section className="panel mcp-secret" role="region" aria-label="New agent credential"><header><b>Save this credential</b><button onClick={() => { setIssued(null); setVisible(false) }}>Done · hide credential</button></header><p>This secret is shown once. Store it in your agent’s secret configuration.</p><input aria-label="New agent token" readOnly type={visible ? 'text' : 'password'} value={issued.token} autoComplete="off" spellCheck={false} /><div className="mcp-actions"><button onClick={() => setVisible(value => !value)}>{visible ? 'Hide' : 'Show'} credential</button><button onClick={() => void copy(issued.token)}>Copy credential</button></div></section>}
       <section className="panel"><header><b>Agent credentials</b></header>{tokens.isError && <p className="error">{message(tokens.error)}</p>}{tokens.data?.length === 0 && <p className="muted">No credentials issued.</p>}<div className="mcp-token-list">{tokens.data?.map(token => <article key={token.id}><div><b>{token.name}</b><p>{token.policy.modules.join(', ')} · {token.policy.permissions.join(', ')}</p><small>{token.revoked ? 'Revoked' : token.expires < Date.now() / 1000 ? 'Expired' : `Expires ${time(token.expires)}`}{token.last_used ? ` · Last used ${time(token.last_used)}` : ''}</small></div><button className="danger" disabled={!!token.revoked || revoke.isPending} onClick={() => revoke.mutate(token.id)}>Revoke</button></article>)}</div>{revoke.isError && <p className="error">{message(revoke.error)}</p>}</section>
