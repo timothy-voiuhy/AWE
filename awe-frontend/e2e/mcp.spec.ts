@@ -33,13 +33,14 @@ test('MCP controls persist state, configure the server, issue scoped credentials
     return { formHeight: form.getBoundingClientRect().height, modules: bounds('.mcp-module-picker'), projects: bounds('.mcp-project-picker'), permissions: bounds('.mcp-permissions'), cards: [...form.querySelectorAll('.mcp-permission')].map(card => card.getBoundingClientRect().width), moduleHeight: modules.clientHeight, moduleScroll: modules.scrollHeight, projectHeight: projects.clientHeight, projectScroll: projects.scrollHeight }
   })
   expect(layout.formHeight).toBeLessThan(700)
-  expect(layout.moduleHeight).toBeLessThanOrEqual(256)
+  expect(layout.moduleHeight).toBeLessThan(512)
   expect(layout.moduleScroll).toBeGreaterThan(layout.moduleHeight)
   expect(layout.projectHeight).toBeLessThanOrEqual(128)
   expect(layout.projectScroll).toBeGreaterThan(layout.projectHeight)
   expect(Math.abs(layout.modules.y - layout.projects.y)).toBeLessThan(2)
   expect(layout.projects.x).toBeGreaterThan(layout.modules.x)
   expect(layout.permissions.x).toBe(layout.projects.x)
+  expect(Math.abs(layout.modules.y + layout.modules.height - layout.permissions.y - layout.permissions.height)).toBeLessThan(2)
   for (const width of layout.cards) expect(width).toBeGreaterThan(layout.permissions.width * .4)
   await page.getByRole('button', { name: 'Turn on MCP', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Turn off MCP', exact: true })).toBeVisible()
@@ -54,6 +55,7 @@ test('MCP controls persist state, configure the server, issue scoped credentials
   await page.getByLabel('write', { exact: true }).check()
   await page.getByLabel('Search modules').fill('no matching module')
   await expect(page.getByText('No modules match “no matching module”.', { exact: true })).toBeVisible()
+  expect((await page.locator('.mcp-module-picker').boundingBox())!.height).toBeCloseTo(layout.modules.height, 0)
   await page.getByLabel('Search modules').fill('browser')
   await expect(page.getByRole('group', { name: 'Available modules', exact: true }).getByRole('checkbox')).toHaveCount(1)
   await page.getByLabel('Browser', { exact: true }).check()
@@ -77,6 +79,14 @@ test('MCP controls persist state, configure the server, issue scoped credentials
   await expect(page.getByText('35 / 35 selected', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Browser', { exact: true })).toBeDisabled()
   await expect(page.getByLabel('Browser', { exact: true })).toBeChecked()
+  await page.route('**/api/v1/projects', route => route.fulfill({ json: [project] }))
+  await page.reload()
+  await expect(page.getByLabel('Research', { exact: true })).toBeVisible()
+  const singleProject = await page.locator('.mcp-grant').evaluate(form => {
+    const modules = form.querySelector('.mcp-module-picker')!.getBoundingClientRect(), permissions = form.querySelector('.mcp-permissions')!.getBoundingClientRect()
+    return { moduleBottom: modules.bottom, permissionBottom: permissions.bottom }
+  })
+  expect(Math.abs(singleProject.moduleBottom - singleProject.permissionBottom)).toBeLessThan(2)
   await page.setViewportSize({ width: 1024, height: 768 })
   const tablet = await page.locator('.mcp-grant').evaluate(form => {
     const modules = form.querySelector('.mcp-module-picker')!.getBoundingClientRect(), projects = form.querySelector('.mcp-project-picker')!.getBoundingClientRect(), permissions = form.querySelector('.mcp-permissions')!.getBoundingClientRect()
