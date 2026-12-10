@@ -17,9 +17,10 @@ select the archive again to import another copy.
 Project import creates a new ID and optionally a new name. It never replaces an
 existing project. It transfers project-local files (including notes, scope,
 settings, evidence, transcripts, artifacts, and chats), the project's MongoDB
-collections and indexes, and explicitly project-tagged HTTP/WebSocket captures.
+collections and indexes, and explicitly project-tagged HTTP/WebSocket/SSE captures.
 References to the source project and its directory are remapped, including
-capture links and WebSocket frame connections. Run records remain historical;
+capture links, WebSocket frame connections, and SSE event connections. Imported SSE
+streams stay closed and are not reconnected. Run records remain historical;
 interactive connections and pending/approved AI actions are not resumed.
 
 AI provider keys, global vault files, browser profiles/cookies, and files outside
@@ -52,7 +53,7 @@ is a logical collection-by-collection backup, not an oplog or point-in-time
 snapshot of a busy MongoDB deployment.
 
 For database restore, the backend pauses the AWE proxy, disconnects its active
-streams, and drains HTTP/WebSocket capture writes. It stages every collection and
+streams, and drains HTTP/WebSocket/SSE capture writes. It stages every collection and
 its indexes, moves existing collections to a recovery namespace, then installs
 the staged collections. On a failure, it rolls back renamed collections. If
 rollback itself cannot complete, or a lost MongoDB connection leaves a rename

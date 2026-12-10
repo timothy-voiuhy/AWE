@@ -13,6 +13,10 @@ capture. HTTP/2 and HTTP/3 support concurrent streams, binary bodies, repeated
 headers, and live server-sent events. SSE responses stream without response
 replacement rules, as on the HTTP/1.1 path.
 
+The [SSE workspace](?doc=sse) adds persisted event history, live requests, resume IDs,
+and individual event interception across all three transports. SSE responses
+are detected by their Content-Type even without an SSE Accept header.
+
 The Proxy console lists enabled listener protocols. Captured responses record
 the protocol used between AWE and the target server; the browser-to-AWE
 connection can use a different protocol.

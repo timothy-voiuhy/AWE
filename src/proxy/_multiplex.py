@@ -138,6 +138,15 @@ async def exchange(handler, raw_headers, body, version, *, connection_project=No
                 handler._traffic.capture(host, method, url, headers, body, response, tool_source=source, project_id=project_id)
                 return response
             response = await handler._upstream.request(method, url, headers, body)
+            if response.stream is not None and send_headers is not None:
+                from contextlib import aclosing
+                async with aclosing(response.stream) as events:
+                    async for event in events:
+                        if isinstance(event, ProxyResponse): await send_headers(event)
+                        else: await send_data(event)
+                response.stream, response.body = None, b'[SSE stream]'
+                handler._traffic.capture(host, method, url, headers, body, response, tool_source=source, project_id=project_id)
+                return response
             if handler._rules:
                 rh, rb = handler._rules.apply_to_response(list(response.headers), response.body)
                 response = ProxyResponse(response.status_code, response.reason, response.http_version, rh, rb)

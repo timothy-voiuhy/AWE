@@ -47,6 +47,7 @@ from proxy._monitor import RuntimeLog, validate_settings
 from proxy._traffic import TrafficStore
 from proxy._upstream import UpstreamClient
 from proxy._ws_store import WSStore
+from proxy._sse import SSEStore, SSEGate
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +76,9 @@ class ProxyServer:
         self._proxy_password = proxy_password
         self._traffic   = TrafficStore()
         self._ws_store  = WSStore()
+        self._sse_store = SSEStore()
+        self._sse_gate = SSEGate(self._sse_store)
+        self._upstream._sse_store, self._upstream._sse_gate = self._sse_store, self._sse_gate
         self._rules     = RulesEngine()
         self._intercept = InterceptGate()
         self._server: asyncio.Server | None     = None
@@ -113,6 +117,7 @@ class ProxyServer:
             maintenance_fn=self.maintenance,
             status_fn=self.status, settings_fn=self.update_settings, logs_fn=self._logs.snapshot,
             disconnect_project_fn=self.disconnect_project,
+            sse_fn=self._sse_gate.command,
         )
         await self._control.start()
 
@@ -159,6 +164,7 @@ class ProxyServer:
             await asyncio.gather(*tasks, return_exceptions=True)
             await asyncio.to_thread(self._traffic.flush)
             await asyncio.to_thread(self._ws_store.flush)
+            await asyncio.to_thread(self._sse_store.flush)
 
     async def disconnect_project(self, project_id: str, routing_scope: str = "") -> int:
         from egress.policy import scope_affects
@@ -210,6 +216,7 @@ class ProxyServer:
         self._logger.setLevel(self._old_log_level)
         self._traffic.shutdown()
         self._ws_store.shutdown()
+        await asyncio.to_thread(self._sse_store.shutdown)
         try:
             _CONTROL_PORT_FILE.unlink(missing_ok=True)
         except OSError:
@@ -279,6 +286,7 @@ class ProxyServer:
         self._traffic.set_scope(settings["capture_patterns"])
         self._traffic.set_enabled(settings["capture_enabled"])
         self._ws_store.configure(settings["capture_enabled"], settings["capture_patterns"])
+        self._sse_store.configure(settings["capture_enabled"], settings["capture_patterns"])
         self._intercept.set_enabled(settings["intercept_enabled"], settings["intercept_patterns"])
         self._logger.setLevel(getattr(logging, settings["log_level"]))
         self._settings = settings

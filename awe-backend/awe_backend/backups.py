@@ -17,7 +17,7 @@ import struct
 import threading
 import time
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager, ExitStack
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -281,6 +281,9 @@ class BackupService:
                 self._collection(directory, manifest, proxy.name, 'ws_connections', connections, 'ws_connections')
                 ids = [str(row['_id']) for row in connections]
                 self._collection(directory, manifest, proxy.name, 'ws_frames', proxy.ws_frames.find({'conn_id': {'$in': ids}}), 'ws_frames')
+                streams = list(proxy.sse_connections.find({'project_id': project_id}))
+                self._collection(directory, manifest, proxy.name, 'sse_connections', streams, 'sse_connections')
+                self._collection(directory, manifest, proxy.name, 'sse_events', proxy.sse_events.find({'connection_id': {'$in': [str(row['_id']) for row in streams]}}), 'sse_events')
             else:
                 names = ([checked_name(database, True)] if database != 'all' else
                          [name for name in self.client.list_database_names() if name.startswith('awe_') and not name.startswith(('awe_restore_', 'awe_rollback_'))])
@@ -345,7 +348,7 @@ class BackupService:
                 elif manifest['files']:
                     raise BackupError('Database backup cannot contain project files')
                 pairs = set()
-                allowed_roles = {'project', 'traffic', 'ws_connections', 'ws_frames'} if manifest['kind'] == 'project' else {'database'}
+                allowed_roles = {'project', 'traffic', 'ws_connections', 'ws_frames', 'sse_connections', 'sse_events'} if manifest['kind'] == 'project' else {'database'}
                 for entry in manifest['collections']:
                     checked_name(entry['database'], True)
                     checked_name(entry['name'])
@@ -353,7 +356,7 @@ class BackupService:
                     if pair in pairs or entry['role'] not in allowed_roles or not entry['path'].startswith('data/'):
                         raise BackupError('Invalid or duplicate collection')
                     pairs.add(pair)
-                    if entry['role'] in {'traffic', 'ws_connections', 'ws_frames'} and (entry['database'] != 'awe_proxy_traffic' or entry['role'] != entry['name']):
+                    if entry['role'] in {'traffic', 'ws_connections', 'ws_frames', 'sse_connections', 'sse_events'} and (entry['database'] != 'awe_proxy_traffic' or entry['role'] != entry['name']):
                         raise BackupError('Invalid project traffic collection')
                     if not isinstance(entry.get('options', {}), dict) or not isinstance(entry.get('indexes', []), list):
                         raise BackupError('Invalid collection options or indexes')
@@ -490,11 +493,16 @@ class BackupService:
                 for index, entry in enumerate(manifest['collections']):
                     def transform(row, role=entry['role']):
                         row = remap_references(remap(row, old_id, new_id, paths), reference_ids)
-                        if role != 'project' and role != 'ws_frames':
+                        if role not in {'project', 'ws_frames', 'sse_events'}:
                             row['project_id'] = new_id
                         elif role == 'project' and row.get('status') in ACTIVE | {'cancelling'}:
                             row['status'] = 'failed'
                             row['error'] = 'Imported historical record; not resumed'
+                        if role in {'sse_connections','sse_events'}:
+                            row['expires_at'] = datetime.now(timezone.utc) + timedelta(days=7)
+                        if role == 'sse_connections':
+                            row.update(status='closed', source='imported', intercept_enabled=False,
+                                       closed_at=datetime.now(timezone.utc).isoformat(), error='Imported historical stream; not resumed')
                         return row
                     self._stage_collection(stage, f'c{index}', entry, directory / 'validated' / entry['path'], transform)
                 for index, entry in enumerate(manifest['collections']):

@@ -21,3 +21,4 @@ class ProxyResponse:
     # Ordered list — preserves multiple Set-Cookie and other multi-value headers.
     headers: list[tuple[str, str]]
     body: bytes
+    stream: object | None = field(default=None, repr=False)

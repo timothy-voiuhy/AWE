@@ -109,14 +109,14 @@ Start with `awe.catalog.projects`, then `awe.catalog.search`. Read
 module's complete contract. `awe.catalog.describe` returns an operation's
 current schema. Lists are paginated with credential-bound signed cursors.
 
-The current catalog contains 239 HTTP operations, seven interactive endpoints,
-and 35 module identities. The compatibility fixture records their exact
+The current catalog contains 248 HTTP operations, seven interactive endpoints,
+and 36 module identities. The compatibility fixture records their exact
 names, paths, scopes, permissions, and schema hashes. Coverage includes:
 
 | Area | Modules |
 | --- | --- |
 | Investigation | Projects/scope, Testing Flow, notebook, models, investigation graph, results, evidence, reports |
-| Testing | Repeater, Intruder, interception, captured/live WebSockets, browser automation, crawler/login workflows, JWT, GraphQL, Decoder, Comparer |
+| Testing | Repeater, Intruder, interception, captured/live WebSockets, SSE history/live requests/event decisions, browser automation, crawler/login workflows, JWT, GraphQL, Decoder, Comparer |
 | Execution | Transforms/pipelines, Docker tools/images/containers, Docker terminals, SSH profiles, interactive sessions, PoCs, run events/artifacts |
 | Management | Shared proxy, vault, AI conversations/settings, catalog organization, transform coverage, backups/project transfers, routing, project settings, service/database status |
 

@@ -91,6 +91,9 @@ def test_project_portable_round_trip_includes_files_bson_and_owned_captures(back
     proxy.traffic.insert_one({'project_id':'different-project', 'host':'example.test'})
     proxy.ws_connections.insert_one({'_id':connection_id, 'project_id':project.id, 'host':'example.test'})
     proxy.ws_frames.insert_one({'conn_id':str(connection_id), 'payload':'hello'})
+    sse_id=ObjectId()
+    proxy.sse_connections.insert_one({'_id':sse_id,'project_id':project.id,'status':'connected','intercept_enabled':True})
+    proxy.sse_events.insert_one({'connection_id':str(sse_id),'sequence':1,'data':'retained SSE event'})
     archive, _ = backup.export(project_id=project.id)
     preview = inspect(backup, archive)
     assert preview['kind'] == 'project' and preview['files'] == 5
@@ -111,6 +114,9 @@ def test_project_portable_round_trip_includes_files_bson_and_owned_captures(back
     imported_connection = proxy.ws_connections.find_one({'project_id': imported.id})
     assert proxy.ws_frames.count_documents({'conn_id': str(imported_connection['_id'])}) == 1
     assert proxy.traffic.count_documents({'project_id': imported.id}) == 1
+    imported_sse=proxy.sse_connections.find_one({'project_id':imported.id})
+    assert imported_sse['status']=='closed' and not imported_sse['intercept_enabled']
+    assert proxy.sse_events.find_one({'connection_id':str(imported_sse['_id'])})['data']=='retained SSE event'
     assert backup.client[source_db].results.find_one() is not None
 
 
@@ -286,6 +292,7 @@ async def test_capture_maintenance_disconnects_streams_flushes_writers_and_rejec
         def flush(self): log.append(self.name)
     proxy._traffic=Writer('traffic')
     proxy._ws_store=Writer('websocket')
+    proxy._sse_store=Writer('sse')
     async def live_stream():
         try: await asyncio.Event().wait()
         finally: log.append('disconnected')
@@ -294,7 +301,7 @@ async def test_capture_maintenance_disconnects_streams_flushes_writers_and_rejec
     proxy._tasks={task}
     await proxy.maintenance(True)
     assert task.cancelled()
-    assert log == ['disconnected','traffic','websocket']
+    assert log == ['disconnected','traffic','websocket','sse']
     server=await asyncio.start_server(proxy._handle_connection,'127.0.0.1',0)
     reader,writer=await asyncio.open_connection('127.0.0.1',server.sockets[0].getsockname()[1])
     assert await asyncio.wait_for(reader.read(),2)==b''

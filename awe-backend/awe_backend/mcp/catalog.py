@@ -28,6 +28,7 @@ MODULES = {
     'intruder': ('Intruder', 'Configure bounded payload sets and positions. Prefer asynchronous jobs for longer attacks, then poll results and cancellation state.'),
     'intercept': ('Interception', 'Interception is shared proxy state even through project routes. Review the pending request and preserve original bytes and headers when forwarding; global access is required.'),
     'websockets': ('WebSocket testing', 'List captured connections and frames, or send one text message. Use channel tools for a persistent live connection; first send JSON containing the target url and wait for ready before payloads.'),
+    'sse': ('Server-sent events', 'Inspect project-owned SSE connections and page events by sequence. Create an explicit HTTP stream with headers, body and resume ID; inspect live status, then stop it when finished. Auto reconnect is bounded and uses Last-Event-ID. Per-stream interception holds individual events for forward, edit or drop; disabling it releases waiting events unchanged. Read truncation and retention metadata before treating an export as complete.'),
     'proxy': ('Shared proxy console', 'Inspect shared proxy status, captures and logs. Global access is required. Changes to capture or interception affect every project.'),
     'docker': ('Docker and tool management', 'Inspect registered tools, image status and preflight before execution. Use project tool runs for scoped work; global image and container management require global access. Poll operation IDs for background tasks.'),
     'docker-terminals': ('Docker terminals', 'Create or inspect terminal sessions, attach through channel tools, and use the documented terminal JSON control messages. Detach a channel separately from stopping a container.'),
@@ -185,7 +186,7 @@ class Catalog:
                 schema = schema_with_defs({'type':'object','properties':props,'required':required,'additionalProperties':False}, components)
                 permission = 'read' if method == 'GET' else 'write'
                 if method == 'DELETE' or module in {'backups'} and method != 'GET': permission = 'admin'
-                elif method != 'GET' and module in {'browser','docker','terminal','sessions','docker-terminals','transforms','intruder','repeater','websockets','crawler','jwt','graphql','pocs','ai','routing','intercept','proxy'}: permission = 'execute'
+                elif method != 'GET' and module in {'browser','docker','terminal','sessions','docker-terminals','transforms','intruder','repeater','websockets','sse','crawler','jwt','graphql','pocs','ai','routing','intercept','proxy'}: permission = 'execute'
                 if module == 'browser' and route.name in {'close_browser','agent_close_session'}: permission = 'execute'
                 stateless = policy.get('stateless',route.endpoint.__module__.endswith('.agent_utilities') and '{project_id}' not in path)
                 if type(stateless) is not bool or stateless and '{project_id}' in path:

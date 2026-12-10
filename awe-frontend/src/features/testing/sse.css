@@ -1,0 +1,48 @@
+.sse-page { display:grid; gap:16px; align-content:start; }
+.sse-page .panel { min-width:0; }
+.sse-page header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.sse-page header>div, .sse-stream-summary>div { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.sse-page header p { margin:5px 0; }
+.sse-workbench { display:grid; grid-template-columns:minmax(220px,28%) minmax(0,1fr); gap:16px; min-width:0; }
+.sse-connections { max-height:800px; overflow:auto; }
+.sse-connections>button { display:grid; gap:4px; width:100%; padding:10px; text-align:left; color:inherit; background:transparent; border:0; border-top:1px solid var(--awe-border,#303d4c); border-radius:0; }
+.sse-connections>button[aria-pressed=true], .sse-connections>button:hover { background:var(--awe-selected,#26384e); }
+.sse-connections span, .sse-connections small, .sse-connections time { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--awe-muted,#9ba9bb); font-size:11px; }
+.sse-inspector { display:flex; flex-direction:column; gap:12px; }
+.sse-inspector header span { font-size:11px; color:var(--awe-muted,#9ba9bb); }
+.sse-stream-summary { display:grid; gap:8px; font-size:11px; }
+.sse-stream-summary code { overflow-wrap:anywhere; }
+.sse-response-headers>.http-message { height:220px; margin-top:8px; }
+.sse-event-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.sse-event-tools>input { flex:1 1 180px; min-width:0; }
+.sse-event-tools label,.sse-page .sse-check { display:flex; align-items:center; gap:6px; font-size:11px; }
+.sse-page input[type=checkbox] { width:auto; }
+.sse-events { height:440px; overflow:auto; overscroll-behavior:contain; min-width:0; border:1px solid var(--awe-border,#303d4c); border-radius:5px; }
+.sse-event { margin:5px; border:1px solid var(--awe-border,#303d4c); border-left:3px solid var(--awe-accent,#89b4fa); border-radius:4px; }
+.sse-event>summary { display:grid; grid-template-columns:100px minmax(0,1fr) auto; gap:8px; padding:9px; cursor:pointer; font-size:11px; }
+.sse-event>summary>span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--font-mono,monospace); }
+.sse-event>summary small { color:var(--awe-muted,#9ba9bb); white-space:nowrap; }
+.sse-event-meta { display:flex; gap:10px; flex-wrap:wrap; padding:6px 9px; font-size:10px; overflow-wrap:anywhere; }
+.sse-event nav { display:flex; gap:4px; padding:5px 9px; }
+.sse-event nav button[aria-pressed=true] { background:var(--awe-selected,#26384e); color:var(--awe-text,#cdd6f4); }
+.sse-event>.http-message { height:240px; border-radius:0; border:0; border-top:1px solid var(--awe-border,#303d4c); }
+.sse-event>p { padding:0 9px; font-size:11px; }
+.sse-pagination { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; font-size:11px; }
+.sse-pagination>span { margin-right:auto; }
+.sse-compose { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+.sse-request-line { display:flex; gap:10px; }
+.sse-request-line>input { flex:1; min-width:0; }
+.sse-request-line>select { width:100px; }
+.sse-request-editors { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.sse-request-editors .http-message { height:220px; }
+.sse-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+.sse-options label { display:grid; gap:6px; font-size:11px; }
+.sse-options input { min-width:0; width:100%; }
+.sse-pending { display:grid; gap:10px; border:1px solid var(--awe-warning,#f9e2af); border-radius:5px; padding:12px; }
+.sse-pending>.http-message { height:200px; }
+.sse-pending-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.sse-pending-fields label { display:grid; gap:5px; font-size:11px; min-width:0; }
+.sse-pending-fields input { width:100%; min-width:0; }
+.sse-pending footer { display:flex; gap:8px; flex-wrap:wrap; }
+@media(max-width:850px) { .sse-workbench { grid-template-columns:minmax(0,1fr); }.sse-connections { max-height:240px; } }
+@media(max-width:600px) { .sse-request-editors,.sse-pending-fields { grid-template-columns:minmax(0,1fr); }.sse-event>summary { grid-template-columns:minmax(0,1fr) auto; }.sse-event>summary>span { grid-column:1/-1; grid-row:2; }.sse-events { height:360px; } }

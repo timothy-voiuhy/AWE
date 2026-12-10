@@ -30,7 +30,7 @@ class RoutingUnavailable(RuntimeError):
 def validate_scope(value: str, *, internal=False) -> str:
     if not value:
         return ""
-    if not isinstance(value, str) or not re.fullmatch(r"(?:browser|crawler|repeater|intruder|jwt|graphql|websockets|ssh|tcp|docker)(?::[A-Za-z0-9_.-]{1,800})?", value):
+    if not isinstance(value, str) or not re.fullmatch(r"(?:browser|crawler|repeater|intruder|jwt|graphql|websockets|sse|ssh|tcp|docker)(?::[A-Za-z0-9_.-]{1,800})?", value):
         if not (internal and value in {"browser-mode:direct", "browser-mode:tor"}):
             raise ValueError("Invalid traffic routing scope")
     return value

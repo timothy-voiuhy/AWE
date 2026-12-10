@@ -70,7 +70,7 @@ def test_catalog_covers_all_modules_and_emits_valid_stable_schemas(instance):
     app,client,first,second,grant,csrf = instance
     catalog = app.state.mcp.catalog
     assert len(catalog.capabilities)>=220 and len(catalog.streams)>=5
-    assert {'notebook','models','testing-flow','transforms','repeater','websockets','crawler','vault','docker'} <= {c.module for c in catalog.capabilities.values()}
+    assert {'notebook','models','testing-flow','transforms','repeater','websockets','sse','crawler','vault','docker'} <= {c.module for c in catalog.capabilities.values()}
     for capability in list(catalog.capabilities.values())+list(catalog.streams.values()):
         Draft202012Validator.check_schema(capability.schema)
         assert len(capability.name)<=64
@@ -96,6 +96,18 @@ def test_desktop_control_advertises_fixed_backend_instead_of_frontend_origin(ins
     assert client.get('/api/v1/integrations/mcp').json()['endpoint'] == '/api/v1/mcp'
     app.state.mcp_endpoint = 'http://127.0.0.1:33153/api/v1/mcp'
     assert client.get('/api/v1/integrations/mcp').json()['endpoint'] == 'http://127.0.0.1:33153/api/v1/mcp'
+
+
+def test_sse_module_advertises_skill_and_enforces_execution_grants(instance):
+    app,client,first,second,grant,csrf=instance
+    token=grant(modules=['sse'],permissions=['read'],allow_global=False)['token']
+    tools=rpc(client,token,'tools/list')['tools']
+    assert any(tool['name']=='awe.sse.list_sse_events' for tool in tools)
+    assert not any(tool['name']=='awe.sse.create_sse_session' for tool in tools)
+    resource=rpc(client,token,'resources/read',{'uri':'awe://skills/sse/SKILL.md'})
+    assert 'Last-Event-ID' in resource['contents'][0]['text']
+    denied=call(client,token,'awe.sse.create_sse_session',{'path':{'project_id':first},'body':{'url':'https://example.test/events'}})
+    assert denied['structuredContent']['status']==403
 
 
 def test_notebook_lifecycle_revision_conflicts_and_project_isolation(instance):

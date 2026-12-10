@@ -35,6 +35,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.on_event("shutdown")
     async def shutdown_browser_sessions() -> None:
+        if hasattr(app.state, 'sse_sessions'):
+            await app.state.sse_sessions.shutdown()
         if hasattr(app.state,'browser_agent'):
             await app.state.browser_agent.shutdown()
         from .crawler.manager import crawler_manager

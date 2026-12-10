@@ -46,6 +46,19 @@ _ACCEPT_ENCODING = _build_accept_encoding()
 log = logging.getLogger(__name__)
 
 
+async def write_event_response(response, writer):
+    """Forward an SSE response discovered from its MIME type, without buffering."""
+    from contextlib import aclosing
+    async with aclosing(response.stream) as events:
+        async for item in events:
+            if isinstance(item, ProxyResponse):
+                headers = ''.join(f'{k}: {v}\r\n' for k,v in item.headers)
+                writer.write(f'HTTP/1.1 {item.status_code} {item.reason}\r\n{headers}Connection: close\r\n\r\n'.encode('latin-1'))
+            else: writer.write(item)
+            await writer.drain()
+    response.stream, response.body = None, b'[SSE stream]'
+
+
 class UpstreamClient:
     def __init__(
         self,
@@ -116,48 +129,53 @@ class UpstreamClient:
         headers: list[tuple[str, str]],
         body: bytes,
     ) -> ProxyResponse:
-        clean = self._clean_headers(headers)
-        clean = [(k, v) for k, v in clean if k.lower() != "content-length"]
-        clean.append(("content-length", str(len(body))))
+        events = self._stream_events(method, url, headers, body, allow_encoded=True)
+        detached = False
         try:
-            # Evaluate policy before resolving an origin or opening UDP. Tor
-            # and configured upstream proxies always use their TCP path.
-            route = proxy_url()
-            parsed = urlsplit(url)
-            if self._http3 and not route and not self._upstream_proxy and parsed.scheme == "https":
-                key = (project_directory.get(), routing_scope.get(), parsed.hostname, parsed.port or 443)
-                response = await self._http3.request(key, method, url, clean, body)
-                if response is not None:
-                    return response
-            r = await self._selected_client().request(method, url, headers=clean, content=body)
-        except TimeoutError as exc:
-            return _timeout_error_response(_host_from_url(url), str(exc))
-        except httpx.TimeoutException as exc:
-            log.warning("Upstream timeout: %s %s — %s", method, url, exc)
+            response = await anext(events)
+            content_type = next((v for k, v in response.headers if k.lower() == 'content-type'), '').split(';')[0].strip().lower()
+            if content_type == 'text/event-stream' and method != 'HEAD' and response.status_code not in {204, 304}:
+                async def remainder():
+                    try:
+                        yield response
+                        async for chunk in events: yield chunk
+                    finally:
+                        await events.aclose()
+                stream = remainder()
+                store = getattr(self, '_sse_store', None)
+                if store is not None:
+                    from proxy._sse import observe_stream
+                    directory = project_directory.get()
+                    stream = observe_stream(stream, store, self._sse_gate, url=url, method=method,
+                                            headers=headers, project_id=directory.name if directory else None, body=body)
+                response.stream = stream
+                detached = True
+                return response
+            chunks = bytearray()
+            async for chunk in events:
+                chunks.extend(chunk)
+                if response.http_version == 'HTTP/3' and len(chunks) > 32 * 1024 * 1024:
+                    raise ValueError('HTTP/3 response body too large')
+            # HTTP/3 exposes encoded bytes; httpx streams already decode them.
+            if any(k.lower() == 'content-encoding' for k, v in response.headers):
+                decoded = httpx.Response(response.status_code, headers=response.headers, content=bytes(chunks))
+                response.body = decoded.content
+                response.headers = [(k,v) for k,v in response.headers if k.lower() not in {'content-encoding','content-length'}]
+            else:
+                response.body = bytes(chunks)
+            return response
+        except (TimeoutError, httpx.TimeoutException) as exc:
             return _timeout_error_response(_host_from_url(url), str(exc))
         except httpx.ConnectError as exc:
-            log.warning("Upstream connect error: %s %s — %s", method, url, exc)
             host = _host_from_url(url)
-            if _is_dns_error(exc):
-                return _dns_error_response(host, str(exc))
-            return _connect_error_response(host, str(exc))
+            return _dns_error_response(host, str(exc)) if _is_dns_error(exc) else _connect_error_response(host, str(exc))
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
-            log.exception("Upstream unexpected error: %s %s", method, url)
-            return _error_response(502, "Bad Gateway", _host_from_url(url), str(exc))
-
-        if self._http3 and parsed.scheme == "https" and not route and not self._upstream_proxy:
-            self._http3.learn_alternative(key, r.headers.get("alt-svc", ""))
-        resp_headers = [
-            (k, v) for k, v in r.headers.multi_items()
-            if k.lower() not in {"content-encoding", "content-length", "alt-svc"}
-        ]
-        return ProxyResponse(
-            status_code=r.status_code,
-            reason=r.reason_phrase or "",
-            http_version=r.http_version,
-            headers=resp_headers,
-            body=r.content,
-        )
+            log.exception('Upstream request failed')
+            return _error_response(502, 'Bad Gateway', _host_from_url(url), str(exc))
+        finally:
+            if not detached: await events.aclose()
 
     async def stream_sse(
         self,
@@ -219,11 +237,24 @@ class UpstreamClient:
             pass
 
     async def stream_events(self, method, url, headers, body):
+        from contextlib import aclosing
+        from proxy._sse import observe_stream
+        async with aclosing(self._stream_events(method, url, headers, body)) as events:
+            store = getattr(self, '_sse_store', None)
+            if store is None:
+                async for event in events: yield event
+            else:
+                directory = project_directory.get()
+                async with aclosing(observe_stream(events, store, self._sse_gate, url=url, method=method,
+                                    headers=headers, project_id=directory.name if directory else None, body=body)) as observed:
+                    async for event in observed: yield event
+
+    async def _stream_events(self, method, url, headers, body, allow_encoded=False):
         """Yield response metadata then decoded bytes without buffering SSE."""
         from contextlib import aclosing
         clean = [(k, v) for k, v in strip_hop_by_hop(headers)
                  if k.lower() not in {"accept-encoding", "content-length"}]
-        clean += [("accept-encoding", "identity"), ("content-length", str(len(body)))]
+        clean += [("accept-encoding", _ACCEPT_ENCODING if allow_encoded else "identity"), ("content-length", str(len(body)))]
         route = proxy_url()
         parsed = urlsplit(url)
         if self._http3 and not route and not self._upstream_proxy and parsed.scheme == "https":
@@ -235,15 +266,18 @@ class UpstreamClient:
                         if kind == "headers":
                             status = next(int(v) for k, v in data if k == b":status")
                             encoded = next((v for k, v in data if k == b"content-encoding"), b"identity")
-                            if encoded not in {b"identity", b""}:
+                            if encoded not in {b"identity", b""} and not allow_encoded:
                                 raise ValueError("Origin ignored identity encoding for HTTP/3 stream")
                             rh = [(k.decode("ascii"), v.decode("latin-1")) for k, v in data
-                                  if not k.startswith(b":") and k not in {b"content-length", b"content-encoding", b"alt-svc"}]
+                                  if not k.startswith(b":") and k not in ({b"content-length", b"alt-svc"} if allow_encoded else {b"content-length", b"content-encoding", b"alt-svc"})]
+                            self._http3.learn_alternative(key, next((v.decode("latin-1") for k,v in data if k == b"alt-svc"), ""))
                             yield ProxyResponse(status, httpx.codes.get_reason_phrase(status), "HTTP/3", rh, b"")
                         elif kind == "data":
                             yield data
                 return
         async with self._selected_client().stream(method, url, headers=clean, content=body) as response:
+            if self._http3 and parsed.scheme == "https" and not route and not self._upstream_proxy:
+                self._http3.learn_alternative(key, response.headers.get("alt-svc", ""))
             rh = [(k, v) for k, v in strip_hop_by_hop(list(response.headers.multi_items()))
                   if k.lower() not in {"content-encoding", "content-length", "alt-svc"}]
             yield ProxyResponse(response.status_code, response.reason_phrase, response.http_version, rh, b"")

@@ -20,7 +20,7 @@ class ProjectRoutingMiddleware:
         inferred = ''
         if match:
             feature = scope.get('path','')[match.end():].split('/',1)[0]
-            inferred = {'crawler':'crawler','repeater':'repeater','intruder':'intruder','websockets':'websockets','jwt':'jwt','terminal':'ssh','docker':'docker'}.get(feature,'')
+            inferred = {'crawler':'crawler','repeater':'repeater','intruder':'intruder','websockets':'websockets','sse':'sse','jwt':'jwt','terminal':'ssh','docker':'docker'}.get(feature,'')
         try:
             selected = policy.validate_scope(supplied or inferred)
         except ValueError as error:

@@ -39,6 +39,11 @@ lease when done. A channel disconnect is separate from stopping a run or session
 Leases expire after five idle minutes and on server restart. Binary UI/video channels
 carry protocol bytes; use the AWE UI when a visual display is needed.
 
+Server-sent events use module `sse` and HTTP session lifecycle tools. Inspect
+captured streams or explicitly create one, poll its status and bounded event pages,
+and stop it when finished. Leaving an inspector does not stop a manual stream.
+Read truncation/retention metadata before treating an export as a full transcript.
+
 Credentials limit visible modules, projects and read/write/execute/admin permissions.
 A denied operation needs an owner-issued grant change, not another endpoint or a
 different project ID. Shared proxy, global vault, Docker and database administration

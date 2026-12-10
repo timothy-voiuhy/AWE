@@ -92,3 +92,5 @@ router.include_router(agent_utilities.router)
 
 from .routes import browser_agent
 router.include_router(browser_agent.router)
+from .routes import sse
+router.include_router(sse.router)

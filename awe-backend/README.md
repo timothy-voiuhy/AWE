@@ -8,6 +8,9 @@ Agent integrations, browser automation, the **MCP & agents** control page,
 portable skills, and the long-term extension/deployment contract are documented
 in [AWE MCP ecosystem](MCP.md).
 
+Project SSE capture, live requests, per-event decisions, and agent tools are
+documented in [Server-sent events](../awe-frontend/src/docs/sse.md).
+
 ## Source layout
 
 `awe_backend/api.py` composes the feature routers in `awe_backend/routes/`.

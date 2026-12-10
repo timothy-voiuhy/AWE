@@ -287,6 +287,11 @@ class ConnectionHandler:
                 break   # SSE connections don't keep-alive
 
             response = await self._upstream.request(method, url, headers, body)
+            if response.stream is not None:
+                from proxy._upstream import write_event_response
+                await write_event_response(response, writer)
+                self._traffic.capture(host, method, url, headers, body, response, tool_source=tool_source, project_id=project_id)
+                break
 
             # Apply match-and-replace to the response
             if self._rules:
@@ -385,6 +390,11 @@ class ConnectionHandler:
                 break   # SSE connections don't keep-alive
 
             response = await self._upstream.request(method, url, headers, body)
+            if response.stream is not None:
+                from proxy._upstream import write_event_response
+                await write_event_response(response, self._writer)
+                self._traffic.capture(host, method, url, headers, body, response, tool_source=tool_source, project_id=project_id)
+                break
 
             # Apply match-and-replace to the response
             if self._rules:

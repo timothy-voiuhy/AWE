@@ -53,6 +53,7 @@ class ControlServer:
         settings_fn=None,
         logs_fn=None,
         disconnect_project_fn=None,
+        sse_fn=None,
     ) -> None:
         self._traffic   = traffic
         self._get_stats = get_stats_fn
@@ -64,12 +65,13 @@ class ControlServer:
         self._settings = settings_fn
         self._logs = logs_fn
         self._disconnect_project = disconnect_project_fn
+        self._sse = sse_fn
         self._server: asyncio.Server | None = None
 
     async def start(self) -> None:
         host = os.environ.get("AWE_PROXY_CONTROL_HOST", "127.0.0.1")
         port = int(os.environ.get("AWE_PROXY_CONTROL_PORT", "0"))
-        self._server = await asyncio.start_server(self._handle_client, host, port)
+        self._server = await asyncio.start_server(self._handle_client, host, port, limit=8 * 1024 * 1024)
 
     @property
     def port(self) -> int:
@@ -130,6 +132,9 @@ class ControlServer:
             if self._status is None:
                 raise ValueError("Restart the proxy to enable the console")
             return self._status()
+        if action == 'sse':
+            if self._sse is None: raise ValueError('Restart the proxy to enable SSE controls')
+            return self._sse(cmd['connection_id'], cmd['project_id'], cmd['operation'], **cmd.get('payload', {}))
         if action == "update_settings":
             if self._settings is None:
                 raise ValueError("Restart the proxy to enable controls")

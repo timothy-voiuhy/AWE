@@ -20,6 +20,7 @@ import { NetworkEvidencePage } from './features/network/NetworkEvidencePage'
 import { RepeaterPage } from './features/testing/RepeaterPage'
 import { SettingsPage } from './features/operations/OperationsPages'
 import { InterceptPage, WebSocketsPage } from './features/testing/SecurityTestingPages'
+import { SSEPage } from './features/testing/SSEPage'
 import { IntruderPage } from './features/testing/IntruderPage'
 import { GlobalVaultPage } from './features/operations/GlobalVaultPage'
 import { AIPage } from './features/ai/AIPage'
@@ -77,6 +78,7 @@ const workspaceNav = [
   { path: '/intruder', label: 'Intruder', glyph: '⚡', icon: '/assets/icons/intruder.png' },
   { path: '/intercept', label: 'Intercept', glyph: '⏸', icon: '/assets/icons/intercept.png' },
   { path: '/websockets', label: 'WebSockets', glyph: '⇆', icon: '/assets/icons/websocket.png' },
+  { path: '/sse', label: 'SSE', glyph: '⇢' },
   { path: '/jwt', label: 'JWT', glyph: '⚿', icon: '/assets/icons/jwt.png' },
   { path: '/graphql', label: 'GraphQL', glyph: '⬡', icon: '/assets/icons/graphql.png' },
   { path: '/vault', label: 'Vault', glyph: '⛁', icon: '/assets/icons/notes.png' },
@@ -221,6 +223,7 @@ export function App() {
         <Route path="/projects/:projectId/repeater" element={<RepeaterPage />} />
         <Route path="/projects/:projectId/intruder" element={<IntruderPage />} />
         <Route path="/projects/:projectId/intercept" element={<InterceptPage />} />
+        <Route path="/projects/:projectId/sse" element={<SSEPage />} />
         <Route path="/projects/:projectId/websockets" element={<WebSocketsPage />} />
         <Route path="/projects/:projectId/docker" element={<LegacyDockerRedirect />} />
         <Route path="/projects/:projectId/vault" element={<GlobalVaultPage />} />

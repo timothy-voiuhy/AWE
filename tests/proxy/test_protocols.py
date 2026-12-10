@@ -24,6 +24,7 @@ from egress import policy
 from proxy._ca import CertificateAuthority
 from proxy._rules import RulesEngine
 from proxy._upstream import UpstreamClient
+from test_sse import MemorySSEStore
 
 
 class Capture:
@@ -64,6 +65,7 @@ async def proxy(ca, monkeypatch, tmp_path):
     capture = Capture()
     monkeypatch.setattr(module, 'TrafficStore', lambda: capture)
     monkeypatch.setattr(module, 'WSStore', Capture)
+    monkeypatch.setattr(module, 'SSEStore', MemorySSEStore)
     server = module.ProxyServer(port=0, http3=True, proxy_username='tester', proxy_password='secret')
     # Fast fallback during tests of deliberately TCP-only origins.
     server._upstream._http3.connect_timeout = .15
@@ -368,11 +370,12 @@ async def test_tor_and_upstream_proxy_never_open_quic(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize('downstream', ['h1', 'h2', 'h3'])
-async def test_sse_delivers_before_origin_finishes(proxy, ca, downstream):
+@pytest.mark.parametrize('accept', [True, False])
+async def test_sse_delivers_before_origin_finishes(proxy, ca, downstream, accept):
     async with origin(ca, 'h3') as target:
         if downstream == 'h3':
             async with native_client(proxy, ca) as client:
-                task = asyncio.create_task(client.request(target.url + '/events', extra=[(b'accept', b'text/event-stream')]))
+                task = asyncio.create_task(client.request(target.url + '/events', extra=[(b'accept', b'text/event-stream')] if accept else []))
                 try:
                     first = await asyncio.wait_for(client.received.get(), 2)
                     assert first == b'data: first\n\n'
@@ -385,7 +388,7 @@ async def test_sse_delivers_before_origin_finishes(proxy, ca, downstream):
                     await asyncio.gather(task, return_exceptions=True)
         else:
             async with browser_client(proxy, ca, downstream == 'h2') as client:
-                async with client.stream('GET', target.url + '/events', headers={'accept': 'text/event-stream'}) as response:
+                async with client.stream('GET', target.url + '/events', headers={'accept': 'text/event-stream'} if accept else {}) as response:
                     chunks = response.aiter_bytes()
                     first = await asyncio.wait_for(anext(chunks), 2)
                     assert first == b'data: first\n\n'
@@ -395,6 +398,7 @@ async def test_sse_delivers_before_origin_finishes(proxy, ca, downstream):
             while not proxy.capture.entries: await asyncio.sleep(.01)
         assert proxy.capture.entries[-1][0][5].body == b'[SSE stream]'
         assert proxy.capture.entries[-1][0][5].http_version == 'HTTP/3'
+        assert [event['data'] for event in proxy._sse_store.events if event['kind']=='event'] == ['first', 'second']
 
 
 @pytest.mark.parametrize('downstream', ['h1', 'h2', 'h3'])
