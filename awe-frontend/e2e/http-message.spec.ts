@@ -163,6 +163,80 @@ test('intercept preserves UTF-8 bodies and websocket frames use the same pretty 
   await expect(viewer(page, 'WebSocket payload').getByRole('button', { name: 'Pretty', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('intercept switches structured and message drafts, retaining repeated headers and edited UTF-8 body bytes', async ({ page }) => {
+  await fixtures(page)
+  const headers = [['Content-Type', 'application/json'], ['X-Tag', 'first'], ['X-Tag', 'second']]
+  let forwarded: { headers: string[][]; body_b64: string } | undefined
+  await page.route('**/intercept/pending', route => route.fulfill({ json: forwarded ? [] : [{ id: 'pending', host: 'example.test', method: 'POST', url: request.url, headers, body_b64: Buffer.from(rawBody).toString('base64') }] }))
+  await page.route('**/intercept/pending/resolve', route => { forwarded = route.request().postDataJSON(); return route.fulfill({ status: 204 }) })
+  await page.goto('/projects/messages/intercept')
+  await page.locator('.intercept-queue > button').first().click()
+  const views = page.getByRole('navigation', { name: 'Request view', exact: true })
+  await expect(views.getByRole('button', { name: 'Structured', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await views.getByRole('button', { name: 'Message', exact: true }).click()
+  const message = viewer(page, 'HTTP message')
+  await expect(message.getByRole('button', { name: 'Pretty', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(message.locator('.cm-content')).toContainText('X-Tag: first')
+  await expect(message.locator('.cm-content')).toContainText('X-Tag: second')
+  await message.getByRole('button', { name: 'Raw', exact: true }).click()
+  const editedBody = '{"name":"編集者"}\r\n\r\n'
+  const draft = `POST ${request.url} HTTP/1.1\r\nContent-Type: application/json\r\nX-Tag: first\r\nX-Tag: changed\r\n\r\n${editedBody}`
+  const editor = message.getByRole('textbox', { name: 'HTTP message', exact: true })
+  await editor.click(); await editor.press('ControlOrMeta+a'); await page.keyboard.insertText(draft)
+  await page.getByRole('button', { name: 'Apply raw request', exact: true }).click()
+  await expect(views.getByRole('button', { name: 'Structured', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(viewer(page, 'Request headers JSON').locator('.cm-content')).toContainText('changed')
+  await views.getByRole('button', { name: 'Message', exact: true }).click()
+  await expect(message.locator('.cm-content')).toContainText('編集者')
+  await page.getByRole('button', { name: 'Forward', exact: true }).click()
+  await expect.poll(() => forwarded?.headers).toEqual([['Content-Type', 'application/json'], ['X-Tag', 'first'], ['X-Tag', 'changed']])
+  expect(Buffer.from(forwarded!.body_b64, 'base64').toString('utf8')).toBe(editedBody)
+})
+
+test('intercept blocks invalid message or header edits while drop remains available', async ({ page }) => {
+  await fixtures(page)
+  const decisions: Array<{ decision: string }> = []
+  await page.route('**/intercept/pending', route => route.fulfill({ json: decisions.length ? [] : [{ id: 'pending', host: 'example.test', method: 'POST', url: request.url, headers: Object.entries(request.headers), body_b64: Buffer.from(rawBody).toString('base64') }] }))
+  await page.route('**/intercept/pending/resolve', route => { decisions.push(route.request().postDataJSON()); return route.fulfill({ status: 204 }) })
+  await page.goto('/projects/messages/intercept')
+  await page.locator('.intercept-queue > button').first().click()
+  const views = page.getByRole('navigation', { name: 'Request view', exact: true })
+  const headers = viewer(page, 'Request headers JSON')
+  await headers.getByRole('button', { name: 'Raw', exact: true }).click()
+  const headerEditor = headers.getByRole('textbox', { name: 'Request headers JSON', exact: true })
+  await headerEditor.click(); await headerEditor.press('ControlOrMeta+a'); await page.keyboard.insertText('{"wrong":"shape"}')
+  await views.getByRole('button', { name: 'Message', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('JSON array')
+  expect(decisions).toHaveLength(0)
+  await headerEditor.click(); await headerEditor.press('ControlOrMeta+a'); await page.keyboard.insertText('[]')
+  await views.getByRole('button', { name: 'Message', exact: true }).click()
+  const message = viewer(page, 'HTTP message')
+  await message.getByRole('button', { name: 'Raw', exact: true }).click()
+  const editor = message.getByRole('textbox', { name: 'HTTP message', exact: true })
+  await editor.click(); await editor.press('ControlOrMeta+a'); await page.keyboard.insertText(`DELETE ${request.url} HTTP/1.1\n\n`)
+  await page.getByRole('button', { name: 'Forward', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Keep the original request line')
+  expect(decisions).toHaveLength(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.locator('main').evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+  await page.getByRole('button', { name: 'Drop', exact: true }).click()
+  await expect.poll(() => decisions).toEqual([{ decision: 'drop', headers: [], body_b64: '' }])
+})
+
+test('intercept message preview preserves untouched binary bytes when forwarding', async ({ page }) => {
+  await fixtures(page)
+  const binary = Buffer.from([0, 255, 195, 40, 128, 13, 10]), body_b64 = binary.toString('base64')
+  let forwarded: { body_b64: string } | undefined
+  await page.route('**/intercept/pending', route => route.fulfill({ json: forwarded ? [] : [{ id: 'pending', host: 'example.test', method: 'POST', url: request.url, headers: [['Content-Type', 'application/octet-stream']], body_b64 }] }))
+  await page.route('**/intercept/pending/resolve', route => { forwarded = route.request().postDataJSON(); return route.fulfill({ status: 204 }) })
+  await page.goto('/projects/messages/intercept')
+  await page.locator('.intercept-queue > button').first().click()
+  await page.getByRole('navigation', { name: 'Request view', exact: true }).getByRole('button', { name: 'Message', exact: true }).click()
+  await expect(viewer(page, 'HTTP message').getByRole('button', { name: 'Raw', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Forward', exact: true }).click()
+  await expect.poll(() => forwarded?.body_b64).toBe(body_b64)
+})
+
 test('HTML is formatted and highlighted as source without executing captured markup', async ({ page }) => {
   await fixtures(page)
   const html = '<!doctype html><html><body><script>window.__aweCapturedScript=true</script><div>captured HTML</div></body></html>'

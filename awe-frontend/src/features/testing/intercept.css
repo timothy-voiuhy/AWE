@@ -1,0 +1,12 @@
+.intercept-editor { min-width: 0; }
+.intercept-request-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.intercept-request-header nav { display: flex; gap: 4px; }
+.intercept-request-header button { color: var(--awe-muted, #aab8ce); background: transparent; border-color: transparent; }
+.intercept-request-header button[aria-pressed="true"] { color: var(--awe-text, #cdd6f4); background: var(--awe-selected, #26384e); }
+.intercept-editor > h3 { margin: 0; }
+.intercept-editor > .http-message { flex: 1 1 460px; height: 460px; min-height: 260px; }
+.intercept-editor > .http-body-field { flex: 1; }
+.intercept-editor > .http-body-field > .http-message { flex: 1; min-height: 210px; }
+.intercept-message-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.intercept-message-actions small { flex: 1 1 220px; }
+.intercept-editor > .error { margin: 0; overflow-wrap: anywhere; }
