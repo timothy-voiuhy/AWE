@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom'
 import { api, type InterceptRequest } from '../../api/client'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { HttpMessageView } from './HttpMessageView'
+import { proxyApi } from '../proxy/proxyApi'
 import { decodeInterceptBody, interceptBodyPayload, interceptMessage, parseInterceptHeaders, parseInterceptMessage } from './interceptMessage'
 import './intercept.css'
 
@@ -17,7 +18,12 @@ export function InterceptPage() {
 
 function InterceptWorkspace({ projectId }: { projectId: string }) {
   const cache = useQueryClient()
-  const [enabled, setEnabled] = useState(false), [patterns, setPatterns] = useState(''), [patternDraft, setPatternDraft] = useState('')
+  const [patternDraft, setPatternDraft] = useState('')
+  const status = useQuery({ queryKey: ['proxy', 'status'], queryFn: proxyApi.status, refetchInterval: 2000, retry: false })
+  const settings = status.data?.settings
+  const enabled = settings?.intercept_enabled ?? false
+  const available = !status.isError && !!status.data?.online && !!settings
+  const stateLabel = status.isPending ? 'Connecting…' : !available ? 'Unavailable' : enabled ? 'On' : 'Off'
   const patternDialog = useRef<HTMLDialogElement>(null)
   const [selected, setSelected] = useState<InterceptRequest | null>(null)
   const [headers, setHeaders] = useState('[]'), [body, setBody] = useState(''), [raw, setRaw] = useState('')
@@ -27,8 +33,14 @@ function InterceptWorkspace({ projectId }: { projectId: string }) {
     if (selected && pending.isSuccess && !pending.data.some(item => item.id === selected.id)) setSelected(null)
   }, [pending.data, pending.isSuccess, selected])
   const configure = useMutation({
-    mutationFn: ({ next, nextPatterns }: { next: boolean; nextPatterns: string }) => api.setIntercept(projectId, next, nextPatterns.split('\n').map(value => value.trim()).filter(Boolean)),
-    onSuccess: (_, input) => { setEnabled(input.next); setPatterns(input.nextPatterns) },
+    mutationFn: proxyApi.update,
+    onMutate: () => cache.cancelQueries({ queryKey: ['proxy', 'status'] }),
+    onSuccess: result => {
+      cache.setQueryData(['proxy', 'status'], result)
+      void cache.invalidateQueries({ queryKey: ['proxy', 'pending'] })
+      void cache.invalidateQueries({ queryKey: ['intercept'] })
+    },
+    onSettled: () => cache.invalidateQueries({ queryKey: ['proxy', 'status'] }),
   })
   const resolve = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: Decision }) => api.resolveIntercept(projectId, id, payload),
@@ -58,7 +70,7 @@ function InterceptWorkspace({ projectId }: { projectId: string }) {
       resolve.mutate({ id: selected.id, payload: { decision, headers: parsed.headers, body_b64: interceptBodyPayload(selected, parsed.body) } })
     } catch (cause) { setError(errorText(cause)) }
   }
-  function openPatterns() { setPatternDraft(patterns); patternDialog.current?.showModal() }
+  function openPatterns() { setPatternDraft(settings?.intercept_patterns.join('\n') || ''); patternDialog.current?.showModal() }
   function closePatterns() { patternDialog.current?.close(); configure.reset() }
   let contentType = ''
   try { contentType = parseInterceptHeaders(headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] || '' } catch { /* Keep invalid drafts editable. */ }
@@ -66,11 +78,12 @@ function InterceptWorkspace({ projectId }: { projectId: string }) {
     <header className="page-header"><div><p className="eyebrow">Manual testing</p><h1>Intercept</h1><p className="muted">Pause, edit, forward, or drop live proxy requests.</p></div></header>
     <section className="intercept-grid">
       <div className="panel intercept-queue">
-        <header><div className="intercept-queue-heading"><b>Pending requests</b><span>{pending.data?.length ?? 0} queued · {enabled ? 'intercepting' : 'off'}</span></div>
-          <div className="intercept-header-actions"><span className={enabled ? 'live-dot active' : 'live-dot'} aria-label={enabled ? 'Intercepting' : 'Intercept off'}>{enabled ? 'On' : 'Off'}</span><button className={enabled ? 'danger' : ''} onClick={() => configure.mutate({ next: !enabled, nextPatterns: patterns })} disabled={configure.isPending}>{enabled ? 'Disable' : 'Enable intercept'}</button><OptionsMenu label="Intercept options"><button onClick={openPatterns}>Configure host patterns</button><button onClick={() => void pending.refetch()}>Refresh pending requests</button></OptionsMenu></div>
+        <header><div className="intercept-queue-heading"><b>Pending requests</b><span>{pending.data?.length ?? 0} queued · {available ? enabled ? 'intercepting' : 'off' : stateLabel.toLowerCase()}</span></div>
+          <div className="intercept-header-actions"><span className={available && enabled ? 'live-dot active' : 'live-dot'} aria-label={available ? enabled ? 'Intercepting' : 'Intercept off' : stateLabel}>{stateLabel}</span><button className={available && enabled ? 'danger' : ''} onClick={() => configure.mutate({ intercept_enabled: !enabled })} disabled={!available || configure.isPending}>{!available ? status.isPending ? 'Checking intercept…' : 'Intercept unavailable' : enabled ? 'Disable' : 'Enable intercept'}</button><OptionsMenu label="Intercept options"><button onClick={openPatterns} disabled={!available || configure.isPending}>Configure host patterns</button><button onClick={() => void pending.refetch()}>Refresh pending requests</button></OptionsMenu></div>
         </header>
         {pending.data?.map(item => <button className={selected?.id === item.id ? 'selected' : ''} onClick={() => choose(item)} key={item.id} disabled={resolve.isPending}><b>{item.method}</b><span>{item.host}</span><small>{item.url}</small></button>)}
         {pending.isError && <p className="error" role="alert">{errorText(pending.error)}</p>}
+        {(status.isError || status.data?.error) && <p className="error" role="alert">{status.error?.message || status.data?.error}. Reconnecting to the proxy…</p>}
       </div>
       <div className="panel intercept-editor">{selected ? <>
         <header className="intercept-request-header"><b>Request</b><nav aria-label="Request view"><button aria-pressed={mode === 'structured'} onClick={() => changeMode('structured')}>Structured</button><button aria-pressed={mode === 'message'} onClick={() => changeMode('message')}>Message</button></nav></header>
@@ -86,7 +99,7 @@ function InterceptWorkspace({ projectId }: { projectId: string }) {
         <footer><button disabled={resolve.isPending} onClick={() => decide('forward')}>Forward</button><button className="danger" disabled={resolve.isPending} onClick={() => decide('drop')}>Drop</button></footer>
       </> : <div className="empty">Waiting for an intercepted request.</div>}</div>
     </section>
-    <dialog ref={patternDialog} className="intercept-pattern-dialog" aria-labelledby="intercept-pattern-title"><section><header><div><b id="intercept-pattern-title">Host patterns</b><span>One regular expression per line. Leave empty to intercept every host.</span></div><button type="button" aria-label="Close host patterns" onClick={closePatterns}>×</button></header><label>Host patterns<textarea value={patternDraft} onChange={event => setPatternDraft(event.target.value)} placeholder="example\\.com$" autoFocus /></label>{configure.isError && <p className="error">{errorText(configure.error)}</p>}<footer><button type="button" className="subtle" onClick={closePatterns}>Cancel</button><button type="button" onClick={() => configure.mutate({ next: enabled, nextPatterns: patternDraft }, { onSuccess: () => patternDialog.current?.close() })} disabled={configure.isPending}>{configure.isPending ? 'Saving…' : 'Save patterns'}</button></footer></section></dialog>
+    <dialog ref={patternDialog} className="intercept-pattern-dialog" aria-labelledby="intercept-pattern-title"><section><header><div><b id="intercept-pattern-title">Host patterns</b><span>One regular expression per line. Leave empty to intercept every host.</span></div><button type="button" aria-label="Close host patterns" onClick={closePatterns}>×</button></header><label>Host patterns<textarea value={patternDraft} onChange={event => setPatternDraft(event.target.value)} placeholder="example\\.com$" autoFocus /></label>{configure.isError && <p className="error">{errorText(configure.error)}</p>}<footer><button type="button" className="subtle" onClick={closePatterns}>Cancel</button><button type="button" onClick={() => configure.mutate({ intercept_patterns: patternDraft.split('\n').map(value => value.trim()).filter(Boolean) }, { onSuccess: () => patternDialog.current?.close() })} disabled={!available || configure.isPending}>{configure.isPending ? 'Saving…' : 'Save patterns'}</button></footer></section></dialog>
     {configure.isError && !patternDialog.current?.open && <p className="error" role="alert">{errorText(configure.error)}</p>}
   </main>
 }

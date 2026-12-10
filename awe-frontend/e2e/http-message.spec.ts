@@ -13,6 +13,7 @@ async function fixtures(page: Page) {
   const sent: Array<{ body: string; headers: Record<string, string> }> = []
   await page.route('**/api/v1/**', route => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === '/proxy/status') return route.fulfill({ json: { online: true, settings: { paused: false, capture_enabled: true, capture_patterns: ['.'], intercept_enabled: false, intercept_patterns: [], log_level: 'INFO' }, stats: {} } })
     if (path.endsWith('/repeater/send')) { sent.push(route.request().postDataJSON()); return route.fulfill({ json: response }) }
     const json = path === '/auth/setup-status' ? { configured: true } : path === '/auth/session' ? { username: 'fixture', csrf_token: 'fixture' }
       : path === '/projects' ? [project] : path === '/projects/messages' ? project : path.endsWith('/scope') ? { entries: [], include_subdomains: true }
