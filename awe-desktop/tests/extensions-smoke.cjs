@@ -124,9 +124,9 @@ async function main(){
   await expect(page.getByLabel('Browser tabs')).toHaveAttribute('title',/isolated/)
   dialog=await manager(page)
   await expect(dialog.getByText('isolated',{exact:true})).toBeVisible()
-  await expect(dialog.getByRole('heading',{name:'AWE extension fixture'})).toHaveCount(0)
+  await expect(dialog.getByRole('heading',{name:'AWE extension fixture'})).toBeVisible()
   await dialog.getByRole('button',{name:'Close extensions'}).click()
-  assert.equal(await app.evaluate(()=>global.extensionFixture.tabs.sessions.get('aaaaaaaaaaaaaaaa:isolated').extensions.getAllExtensions().length),0)
+  assert.equal(await app.evaluate(()=>global.extensionFixture.tabs.sessions.get('aaaaaaaaaaaaaaaa:isolated').extensions.getAllExtensions().length),1)
   await page.getByLabel('Browser tabs').selectOption(defaultId)
   dialog=await manager(page)
   await expect(dialog.getByRole('heading',{name:'AWE extension fixture'})).toBeVisible()
@@ -149,7 +149,7 @@ async function main(){
   await dialog.getByRole('button',{name:'Close extensions'}).click()
   await page.getByRole('button',{name:'Reload',exact:true}).click()
   await expect.poll(()=>read('document.documentElement.dataset.aweExtensionBackground')).toBe('ready')
-  console.log('Pin/unpin, extension options, sandboxing, named-session isolation, disabled-state persistence, removal, ZIP and signed CRX installation passed.')
+  console.log('Pin/unpin, extension options, sandboxing, shared installs in isolated named sessions, disabled-state persistence, removal, ZIP and signed CRX installation passed.')
   if(process.env.AWE_TEST_WEB_STORE==='1'||process.env.AWE_TEST_WAPPALYZER_PATH){
    dialog=await manager(page)
    if(process.env.AWE_TEST_WAPPALYZER_PATH){

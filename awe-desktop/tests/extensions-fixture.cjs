@@ -5,6 +5,7 @@ const {generateKeyPairSync,sign}=require('node:crypto')
 const AdmZip=require('adm-zip')
 const {Tabs}=require('../src/tabs.cjs')
 const data=process.env.AWE_EXTENSION_TEST_ROOT
+const resultsTest=process.env.AWE_RESULTS_BROWSER_TEST==='1'
 if (!data) throw Error('This fixture requires AWE_EXTENSION_TEST_ROOT.')
 app.commandLine.appendSwitch('host-resolver-rules','MAP awe-extension.test 127.0.0.1')
 app.setPath('userData',path.join(data,'application'))
@@ -21,8 +22,13 @@ app.whenReady().then(async()=>{
     const pathname=new URL(request.url,'http://fixture').pathname
     if(pathname.startsWith('/api/')) {
       response.setHeader('Content-Type','application/json')
+      if(resultsTest&&pathname==='/api/v1/projects')return response.end(JSON.stringify([{id:project,name:'Results browser fixture'}]))
+      if(resultsTest&&pathname===`/api/v1/projects/${project}`)return response.end(JSON.stringify({id:project,name:'Results browser fixture'}))
+      if(resultsTest&&pathname.endsWith('/results'))return response.end(JSON.stringify([{id:'result-1',session_id:'fixture',tool_run_id:'fixture',category:'http',result_key:'slow-target',data:{url:`http://127.0.0.1:${server.address().port}/slow-target`},sources:['fixture'],reviewed:false,created_at:new Date().toISOString()}]))
       return response.end(JSON.stringify(pathname.endsWith('setup-status')?{configured:true}:pathname.endsWith('auth/session')?{username:'fixture',csrf_token:'fixture'}:[]))
     }
+    if(resultsTest&&pathname==='/slow-target'){response.setHeader('Content-Type','text/html');return response.end('<!doctype html><title>Slow browser target</title><h1>Browser is visible while loading</h1><img src="/pending-image">')}
+    if(resultsTest&&pathname==='/pending-image'){global.extensionFixture.pendingImage=response;return}
     if(pathname==='/target') {response.setHeader('Content-Type','text/html');return response.end('<!doctype html><title>AWE extension target</title><meta name="generator" content="WordPress 6.6"><h1>Extension target</h1>')}
     const file=pathname.startsWith('/assets/')?path.join(frontend,pathname):path.join(frontend,'index.html')
     if(!file.startsWith(frontend+path.sep)||!fs.existsSync(file)){response.statusCode=404;return response.end()}
@@ -65,10 +71,10 @@ app.whenReady().then(async()=>{
     if(operation==='capture')return tabs.capture(values.project,values.id)
     if(operation==='action')return tabs.action(values.project,values.id,values.action,values.value)
     if(operation==='extensions')return tabs.extensions.request(values.project,values.id,values.command,values)
-    if(operation==='navigate')return tabs.navigate(values.project,values.id,values.url)
+    if(operation==='navigate')return tabs.navigate(values.project,values.id,values.url).then(row=>{if(resultsTest)global.extensionFixture.navigationCompleted=true;return row})
     throw Error('Unsupported fixture operation')
   })
-  await window.loadURL(`${origin}/projects/${project}/browser?session=${row.id}`)
+  await window.loadURL(resultsTest?'about:blank':`${origin}/projects/${project}/browser?session=${row.id}`)
 })
 app.on('window-all-closed',()=>app.quit())
 app.on('before-quit',()=>server?.close())

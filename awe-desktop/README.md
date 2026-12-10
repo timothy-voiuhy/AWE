@@ -89,8 +89,8 @@ workers, and site-data clearing are available in the same window. This uses the
 tab's current profile, including the default session; session storage belongs to
 the inspected tab.
 
-Open **Browser options → Extensions** to install extensions in the current
-browser session. Paste a Chrome Web Store link or ID, browse the Web Store,
+Open **Browser options → Extensions** to install extensions for all projects
+and browser sessions. Paste a Chrome Web Store link or ID, browse the Web Store,
 or choose an unpacked folder or ZIP/CRX file. Review the requested permissions
 in the install prompt. Local extensions are copied into the workspace, so
 removing the original download does not break restoration.
@@ -101,7 +101,13 @@ popup or invoke its action on the active tab. Click outside a popup or press
 Escape to dismiss it. The manager also provides options,
 pin/unpin, enable/disable, reload, and removal. Reload an already-open site after
 installing or enabling an extension so its content scripts can run. Installed
-extensions and their data stay separate across projects and named sessions.
+extensions load in existing and newly created projects, named sessions, and Tor
+profiles. Enable/disable, pin/unpin and removal apply across the application.
+Cookies, extension storage, permissions and background workers stay isolated in
+each project/session/routing profile. Existing session catalogs are migrated
+automatically to the shared library without moving their packages or changing
+unpacked extension IDs. The shared catalog is saved under
+`browser-extensions/catalog.json` in AWE's desktop data directory.
 Extension-initiated downloads use the session's regular save dialog and preserve
 the requested filename. This supports Wappalyzer's CSV export as well as its
 technology-detection popup.
@@ -137,6 +143,7 @@ npm run build --prefix awe-frontend
 PYTHONPATH=awe-backend:src awe-backend/.venv/bin/python -m pytest awe-backend/tests/test_browser_proxy.py
 node awe-desktop/tests/development-smoke.cjs
 npm run test:extensions --prefix awe-desktop
+npm run test:extension-projects --prefix awe-desktop
 # Also download and exercise the official Wappalyzer store package:
 AWE_TEST_WEB_STORE=1 npm run test:extensions --prefix awe-desktop
 # Exercise a previously downloaded Wappalyzer package without a store download:

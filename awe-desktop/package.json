@@ -19,7 +19,9 @@
     "test:comparer": "node tests/comparer-smoke.cjs",
     "test:decoder": "node tests/decoder-smoke.cjs",
     "test:backups": "node tests/backup-smoke.cjs",
-    "test:extensions": "node tests/extensions-smoke.cjs"
+    "test:extensions": "node tests/extensions-smoke.cjs",
+    "test:extension-projects": "electron tests/extensions-projects-smoke.cjs",
+    "test:results-browser": "node tests/results-browser-smoke.cjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",

@@ -4,18 +4,38 @@ const {randomUUID} = require('node:crypto')
 const {ownedTab, webURL} = require('./security.cjs')
 const {storeId, manifestAt, resourcePath, copyDirectory, unpackArchive} = require('./extension-files.cjs')
 const {registerExtensionDownloads} = require('./extension-downloads.cjs')
+const {ExtensionLibrary} = require('./extension-library.cjs')
 
 class BrowserExtensions {
-  constructor(tabs) { this.tabs = tabs; this.states = new Map(); this.popupDialogs = new WeakSet() }
-  async initialize(ses, project, context) {
+  constructor(tabs) { this.tabs = tabs; this.states = new Map(); this.initializing = new Map(); this.queue = Promise.resolve(); this.popupDialogs = new WeakSet() }
+  enqueue(run) { const result = this.queue.then(run); this.queue = result.catch(() => {}); return result }
+  initialize(ses, project, context) {
+    if (this.initializing.has(ses)) return this.initializing.get(ses)
+    if (this.states.has(ses)) return Promise.resolve(this.states.get(ses))
+    const pending = this.enqueue(() => this.initializeSession(ses,project,context)).finally(() => this.initializing.delete(ses))
+    this.initializing.set(ses,pending)
+    return pending
+  }
+  async initializeSession(ses, project, context) {
     if (this.states.has(ses)) return this.states.get(ses)
     const {ElectronChromeExtensions} = require('electron-chrome-extensions')
     const {installChromeWebStore} = require('electron-chrome-web-store')
-    const root = path.join(this.tabs.runtime.data,'browser',project,context,'extensions')
-    fs.mkdirSync(root, {recursive:true,mode:0o700})
-    const state = {ses,project,context,root,file:path.join(root,'catalog.json'),entries:[],queue:Promise.resolve(),loading:new Set(),icons:new Map()}
-    try { state.entries = JSON.parse(fs.readFileSync(state.file,'utf8')) } catch (error) { if (error.code !== 'ENOENT') state.catalogError = 'The extension catalog could not be read. Restore catalog.json from a backup before installing extensions.' }
-    if (!Array.isArray(state.entries) || state.entries.some(entry => !entry || !/^[a-p]{32}$/.test(entry.id) || typeof entry.path !== 'string' || typeof entry.name !== 'string' || typeof entry.enabled !== 'boolean')) { state.entries = []; state.catalogError = 'The extension catalog is invalid. Restore catalog.json from a backup before installing extensions.' }
+    this.library ||= new ExtensionLibrary(this.tabs.runtime.data)
+    const root = this.library.root
+    const profile = ses.getStoragePath()
+    if (!profile) throw Error('Browser extensions require a persistent session.')
+    const state = {ses,project,context,root,file:this.library.file,historyFile:path.join(profile,'extensions','library-state.json'),history:{},loading:new Set(),icons:new Map(),errors:new Map()}
+    Object.defineProperty(state,'entries',{get:() => this.library.entries})
+    try { state.history = JSON.parse(fs.readFileSync(state.historyFile,'utf8')); if (!state.history || typeof state.history !== 'object' || Array.isArray(state.history)) throw Error('Invalid extension history') }
+    catch (error) {
+      state.history = {}
+      if (error.code === 'ENOENT') {
+        try { for (const entry of JSON.parse(fs.readFileSync(path.join(profile,'extensions','catalog.json'),'utf8'))) state.history[entry.id] = entry.version }
+        catch { /* New profiles receive their own install lifecycle. */ }
+      } else throw Error('The browser session extension history could not be read.')
+    }
+    state.storeRoot = path.join(profile,'extensions','store')
+    state.routingMode = path.relative(this.tabs.runtime.data,profile).split(path.sep)[0] === 'browser-tor' ? 'tor' : 'direct'
     this.states.set(ses,state)
     state.bridge = new ElectronChromeExtensions({
       session:ses,
@@ -37,39 +57,36 @@ class BrowserExtensions {
     ses.registerPreloadScript({id:'awe-extension-lifecycle',type:'service-worker',filePath:path.join(__dirname,'extension-lifecycle-preload.cjs')})
     ses.extensions.on('extension-loaded', (_event, extension) => {
       const entry = state.entries.find(item => item.id === extension.id)
-      if (entry || extension.path.startsWith(path.join(root,'store') + path.sep)) {
-        const previousVersion = entry?.version
-        try { if (!state.catalogError) this.record(state,extension,entry?.source || 'store') }
-        catch (error) { state.catalogError = `Could not save the extension catalog: ${error.message}` }
-        if (!state.loading.has(extension.path)) void this.background(state,extension,{installed:{reason:entry ? 'update' : 'install',...(entry ? {previousVersion} : {})}}).catch(error => { const current = state.entries.find(item => item.id === extension.id); if (current) { current.error = error.message; if (!state.catalogError) this.save(state); this.changed(state) } })
-        this.changed(state)
+      if (!state.loading.has(extension.path) && (entry || extension.path.startsWith(state.storeRoot + path.sep))) {
+        void this.enqueue(async () => {
+          this.record(state,extension,entry?.source || 'store')
+          try { await this.loaded(state,extension,{}) }
+          finally { await this.synchronize(extension.id) }
+        }).catch(error => { state.errors.set(extension.id,error.message); this.changed(state) })
       }
     })
     ses.extensions.on('extension-unloaded', () => this.changed(state))
-    await installChromeWebStore({session:ses,extensionsPath:path.join(root,'store'),loadExtensions:false,autoUpdate:false,minimumManifestVersion:2,
-      beforeInstall:async details => ({action:await this.confirm(details.localizedName,details.manifest,context) ? 'allow' : 'deny'})})
+    await installChromeWebStore({session:ses,extensionsPath:state.storeRoot,loadExtensions:false,autoUpdate:false,minimumManifestVersion:2,
+      beforeInstall:async details => ({action:!this.library.error && !state.entries.some(entry => entry.id === details.id) && await this.confirm(details.localizedName,details.manifest,context) ? 'allow' : 'deny'})})
     for (const entry of [...state.entries]) if (entry.enabled) {
-      try { await this.load(state,this.directory(state,entry),entry.source,{startup:true}); delete entry.error }
-      catch (error) { entry.error = error.message }
+      try { await this.load(state,this.directory(state,entry),entry.source,{startup:true}) }
+      catch (error) { state.errors.set(entry.id,error.message) }
     }
     return state
   }
   directory(state, entry) {
-    const directory = path.resolve(state.root,entry.path)
-    if (!directory.startsWith(state.root + path.sep)) throw Error('Invalid managed extension path.')
-    return directory
+    return this.library.directory(entry)
   }
   save(state) {
-    if (state.catalogError) throw Error(state.catalogError)
-    fs.writeFileSync(state.file + '.tmp',JSON.stringify(state.entries,null,2),{mode:0o600})
-    fs.renameSync(state.file + '.tmp',state.file)
+    this.library.save()
   }
   record(state,extension,source) {
     state.icons.delete(extension.id)
     const current = state.entries.find(item => item.id === extension.id)
     const entry = {id:extension.id,name:extension.name,version:extension.version,path:path.relative(state.root,extension.path),source,enabled:true,pinned:current?.pinned ?? true}
+    this.library.directory(entry)
     if (current) Object.assign(current,entry,{error:undefined})
-    else state.entries.push(entry)
+    else this.library.entries.push(entry)
     this.save(state)
     return current || entry
   }
@@ -79,9 +96,41 @@ class BrowserExtensions {
     try { extension = await state.ses.extensions.loadExtension(directory,{allowFileAccess:false}) }
     finally { state.loading.delete(directory) }
     const entry = this.record(state,extension,source)
-    try { await this.background(state,extension,lifecycle) }
-    catch (error) { entry.error = error.message; this.save(state); throw error }
+    try { await this.loaded(state,extension,lifecycle) }
+    catch (error) { state.errors.set(entry.id,error.message); throw error }
     return extension
+  }
+  async installPackage(state,directory,source) {
+    try { return await this.load(state,directory,source,{installed:{reason:'install'}}) }
+    finally {
+      const entry = state.entries.find(item => this.directory(state,item) === directory)
+      if (entry) await this.synchronize(entry.id)
+    }
+  }
+  async loaded(state,extension,lifecycle) {
+    const previousVersion = state.history[extension.id]
+    if (!previousVersion) lifecycle = {installed:{reason:'install'}}
+    else if (previousVersion !== extension.version) lifecycle = {installed:{reason:'update',previousVersion}}
+    await this.background(state,extension,lifecycle)
+    state.history[extension.id] = extension.version
+    this.saveHistory(state)
+    state.errors.delete(extension.id)
+  }
+  saveHistory(state) {
+    fs.mkdirSync(path.dirname(state.historyFile),{recursive:true,mode:0o700})
+    fs.writeFileSync(state.historyFile + '.tmp',JSON.stringify(state.history),{mode:0o600})
+    fs.renameSync(state.historyFile + '.tmp',state.historyFile)
+  }
+  async synchronize(id, reload = false) {
+    const entry = this.library.entries.find(item => item.id === id)
+    for (const state of this.states.values()) {
+      const loaded = state.ses.extensions.getExtension(id)
+      try {
+        if (loaded && (!entry?.enabled || reload || loaded.path !== this.directory(state,entry) || loaded.version !== entry.version)) state.ses.extensions.removeExtension(id)
+        if (entry?.enabled && !state.ses.extensions.getExtension(id)) await this.load(state,this.directory(state,entry),entry.source,reload ? {installed:{reason:'update',previousVersion:entry.version}} : {})
+      } catch (error) { state.errors.set(id,error.message) }
+      this.changed(state)
+    }
   }
   async background(state,extension,lifecycle) {
     if (extension.manifest.manifest_version === 3 && extension.manifest.background?.service_worker) {
@@ -118,6 +167,7 @@ class BrowserExtensions {
   async createTab(state, details = {}) {
     const url = this.url(state,details.url)
     const row = await this.tabs.create(state.project,state.context)
+    await this.tabs.api(`/projects/${state.project}/routing?scope=${encodeURIComponent('browser:' + row.id)}`,'PUT',{mode:state.routingMode})
     const view = await this.tabs.view(row)
     row.url = url
     if (details.active !== false) this.selectTab(state,view.webContents)
@@ -190,7 +240,7 @@ class BrowserExtensions {
     const popupWindow = popup && !popup.isDestroyed() ? popup.browserWindow : null
     if (popupWindow) { this.popupDialogs.add(popup); popupWindow.off('blur',popup.maybeClose) }
     try {
-      const result = await this.tabs.withDialog(() => dialog.showMessageBox(popupWindow || this.tabs.window,{type:'question',message:`Allow ${name}?`,detail:`Session: ${context}\n\n${permissions.length ? `Requested access:\n${permissions.join('\n')}` : 'Install this extension in this browser session.'}`,buttons:['Cancel','Allow'],defaultId:0,cancelId:0}))
+      const result = await this.tabs.withDialog(() => dialog.showMessageBox(popupWindow || this.tabs.window,{type:'question',message:`Allow ${name}?`,detail:`Extensions are available in all AWE projects and browser sessions. Cookies and extension data remain isolated per session.\nCurrent session: ${context}\n\n${permissions.length ? `Requested access:\n${permissions.join('\n')}` : 'Install this extension for all projects.'}`,buttons:['Cancel','Allow'],defaultId:0,cancelId:0}))
       return result.response === 1
     } finally { if (popupWindow && !popupWindow.isDestroyed()) { popupWindow.on('blur',popup.maybeClose); popupWindow.focus() } if (popup) this.popupDialogs.delete(popup) }
   }
@@ -203,7 +253,7 @@ class BrowserExtensions {
     // controller lets our React toolbar use path-based Electron sessions without
     // exposing the package's remote-session IPC to target pages.
     const actions = state.bridge.api.browserAction.getState().actions
-    return {context:state.context,error:state.catalogError || '',extensions:state.entries.map(entry => {
+    return {context:state.context,error:this.library?.error || '',extensions:state.entries.map(entry => {
       const loaded = state.ses.extensions.getExtension(entry.id)
       let manifest = loaded?.manifest || {}, icon = ''
       try {
@@ -216,7 +266,7 @@ class BrowserExtensions {
       } catch { /* Broken resources remain manageable from the list. */ }
       const action = actions.find(item => item.id === entry.id), tabAction = action?.tabs?.[contents.id]
       return {id:entry.id,name:entry.name,version:entry.version,source:entry.source,enabled:entry.enabled,loaded:!!loaded,pinned:entry.pinned,icon,
-        error:entry.error || '',hasAction:!!(manifest.action || manifest.browser_action),hasOptions:!!(manifest.options_ui?.page || manifest.options_page),
+        error:state.errors.get(entry.id) || '',hasAction:!!(manifest.action || manifest.browser_action),hasOptions:!!(manifest.options_ui?.page || manifest.options_page),
         permissions:[...(manifest.permissions || []),...(manifest.host_permissions || [])].filter(item => typeof item === 'string'),
         title:tabAction?.title || action?.title || entry.name,badge:tabAction?.text ?? action?.text ?? ''}
     })}
@@ -228,7 +278,7 @@ class BrowserExtensions {
       const unpacked = archive ? unpackArchive(source,directory) : (await copyDirectory(source,directory),directory)
       const manifest = manifestAt(unpacked)
       if (!await this.confirm(manifest.name,manifest,state.context)) { fs.rmSync(directory,{recursive:true,force:true}); return }
-      await this.load(state,unpacked,archive ? 'archive' : 'unpacked',{installed:{reason:'install'}})
+      await this.installPackage(state,unpacked,archive ? 'archive' : 'unpacked')
     } catch (error) { if (!state.entries.some(entry => this.directory(state,entry).startsWith(directory))) fs.rmSync(directory,{recursive:true,force:true}); throw error }
   }
   async request(project,id,command,values = {}) {
@@ -243,7 +293,7 @@ class BrowserExtensions {
     const state = this.states.get(contents.session)
     if (!state) throw Error('Browser extensions are not initialized for this session.')
     if (command === 'list') return this.list(state,contents)
-    if (state.catalogError) throw Error(state.catalogError)
+    if (this.library.error) throw Error(this.library.error)
     const run = async () => {
       const {dialog} = require('electron')
       if (command === 'install-store') {
@@ -254,7 +304,7 @@ class BrowserExtensions {
         const directory = await downloadExtension(extensionId,path.join(state.root,'store'))
         const manifest = manifestAt(directory)
         if (!await this.confirm(manifest.name,manifest,state.context)) { fs.rmSync(directory,{recursive:true,force:true}); return }
-        await this.load(state,directory,'store',{installed:{reason:'install'}})
+        await this.installPackage(state,directory,'store')
       } else if (command === 'install-unpacked' || command === 'install-archive') {
         const archive = command === 'install-archive'
         const selected = await this.tabs.withDialog(() => dialog.showOpenDialog(this.tabs.window,{title:archive ? 'Choose a Chrome extension archive' : 'Choose an unpacked Chrome extension',properties:[archive ? 'openFile' : 'openDirectory'],...(archive ? {filters:[{name:'Chrome extensions',extensions:['crx','zip']}]} : {})}))
@@ -262,22 +312,22 @@ class BrowserExtensions {
       } else if (command === 'browse') await this.createTab(state,{url:'https://chromewebstore.google.com/'})
       else {
         const entry = state.entries.find(item => item.id === values.extensionId)
-        if (!entry) throw Error('Extension not found in this browser session.')
+        if (!entry) throw Error('Extension not found in the shared library.')
         if (command === 'set-enabled' || command === 'reload') {
           const enabled = command === 'reload' ? entry.enabled : values.enabled === true
-          if (state.ses.extensions.getExtension(entry.id)) state.ses.extensions.removeExtension(entry.id)
           entry.enabled = enabled
-          try { if (enabled) await this.load(state,this.directory(state,entry),entry.source,command === 'reload' ? {installed:{reason:'update',previousVersion:entry.version}} : {}); delete entry.error }
-          catch (error) { entry.error = error.message; throw error }
-          finally { this.save(state) }
-        } else if (command === 'pin') { entry.pinned = values.pinned === true; this.save(state) }
-        else if (command === 'remove') {
-          state.ses.extensions.removeExtension(entry.id)
-          let directory = this.directory(state,entry)
-          const parts = entry.path.split(path.sep)
-          if (['store','packages'].includes(parts[0]) && parts.length > 2) directory = path.join(state.root,parts[0],parts[1])
-          state.entries = state.entries.filter(item => item !== entry)
           this.save(state)
+          await this.synchronize(entry.id,command === 'reload')
+        } else if (command === 'pin') { entry.pinned = values.pinned === true; this.save(state); for (const item of this.states.values()) this.changed(item) }
+        else if (command === 'remove') {
+          const directory = this.library.removalRoot(entry)
+          this.library.entries = state.entries.filter(item => item !== entry)
+          this.save(state)
+          await this.synchronize(entry.id)
+          for (const item of this.states.values()) {
+            item.errors.delete(entry.id);item.icons.delete(entry.id);delete item.history[entry.id]
+            this.saveHistory(item)
+          }
           fs.rmSync(directory,{recursive:true,force:true})
         } else if (command === 'action') {
           if (!state.ses.extensions.getExtension(entry.id)) throw Error('Enable this extension before using it.')
@@ -296,9 +346,9 @@ class BrowserExtensions {
       this.changed(state)
       return this.list(state,contents)
     }
-    const result = state.queue.then(run)
-    state.queue = result.catch(() => {})
-    return result
+    // Opening an extension tab can initialize another native profile. It must
+    // not hold the catalog queue while waiting for that profile to initialize.
+    return ['action','options','browse'].includes(command) ? run() : this.enqueue(run)
   }
 }
 
