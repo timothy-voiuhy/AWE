@@ -29,6 +29,11 @@ class AuthenticationMiddleware:
             await self.app(scope, receive, send)
             return
         path = scope.get("path", "")
+        # MCP uses its own mandatory machine credential, including in dev mode.
+        # Its AgentGuard authenticates every protocol request before SDK dispatch.
+        if scope["type"] == "http" and path == self.auth.settings.api_prefix + "/mcp":
+            await self.app(scope, receive, send)
+            return
         if scope["type"] == "http" and (path in _PUBLIC_PATHS or path.startswith("/api/v1/docs") or path == "/api/v1/openapi.json"):
             await self.app(scope, receive, send)
             return

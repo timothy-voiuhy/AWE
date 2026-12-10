@@ -25,6 +25,16 @@ class Settings(BaseSettings):
     auth_file: Path = Field(default=Path.home() / ".config" / "awe" / "auth.json")
     session_ttl_seconds: int = 43200
     secure_cookies: bool = False
+    mcp_enabled: bool = True
+    mcp_store_path: Path | None = None
+    mcp_allowed_hosts: list[str] = ["localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*", "[::1]", "[::1]:*"]
+    mcp_allowed_origins: list[str] = ["http://localhost", "http://localhost:*", "http://127.0.0.1", "http://127.0.0.1:*"]
+    mcp_max_request_bytes: int = Field(default=16 * 1024 * 1024, ge=1024, le=128 * 1024 * 1024)
+    mcp_inline_result_bytes: int = Field(default=128 * 1024, ge=1024, le=1024 * 1024)
+    mcp_max_result_bytes: int = Field(default=64 * 1024 * 1024, ge=1024, le=1024 ** 3)
+    mcp_max_concurrent_calls: int = Field(default=8, ge=1, le=128)
+    mcp_call_timeout_seconds: int = Field(default=120, ge=1, le=3600)
+    mcp_audit_retention_days: int = Field(default=90,ge=1,le=3650)
     browser_proxy_enabled: bool = True
     crawler_browser_executable: str = ""
     crawler_max_workers: int = Field(default=2, ge=1, le=16)
@@ -60,6 +70,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_security(self):
+        if self.mcp_store_path is None:
+            self.mcp_store_path = self.workspace_dir / '.awe-mcp' / 'access.sqlite3'
         if bool(self.e2e_username) != bool(self.e2e_password_hash):
             raise ValueError("AWE_E2E_USERNAME and AWE_E2E_PASSWORD_HASH must be set together")
         if self.e2e_username == "admin" and self.admin_password_hash:

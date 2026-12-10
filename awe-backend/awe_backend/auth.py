@@ -77,6 +77,13 @@ class AuthService:
             raise AuthenticationError("Invalid credentials") from exc
         if not valid:
             raise AuthenticationError("Invalid credentials")
+        return self.issue_session(username)
+
+    def issue_session(self, username: str) -> tuple[str, Session]:
+        """Issue an internal session after the caller has authenticated a principal."""
+        account = self.account()
+        if username != (account[0] if account else None) and username != self.settings.e2e_username:
+            raise AuthenticationError("Account no longer exists")
         session = Session(username=username, csrf=secrets.token_urlsafe(32))
         token = self._serializer.dumps({"username": session.username, "csrf": session.csrf})
         return token, session

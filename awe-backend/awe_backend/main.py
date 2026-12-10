@@ -22,7 +22,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.allowed_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "Authorization", "X-AWE-CSRF"],
+        allow_headers=["Content-Type", "Authorization", "X-AWE-CSRF", "Mcp-Protocol-Version", "Mcp-Session-Id", "Mcp-Method", "Mcp-Name"],
+        expose_headers=["Mcp-Session-Id", "Mcp-Protocol-Version"],
     )
     app.add_middleware(
         AuthenticationMiddleware,
@@ -34,6 +35,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.on_event("shutdown")
     async def shutdown_browser_sessions() -> None:
+        if hasattr(app.state,'browser_agent'):
+            await app.state.browser_agent.shutdown()
         from .crawler.manager import crawler_manager
         await crawler_manager(settings).shutdown()
         await get_browser_manager().shutdown()
@@ -67,6 +70,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await session_service().start()
         from .routes.docker_terminals import get_docker_terminals
         await get_docker_terminals(settings).start()
+
+    from .mcp.server import MCPIntegration, MCPCORSMiddleware
+    app.state.mcp = MCPIntegration(app, settings)
+    app.state.mcp.attach(app)
+    app.add_middleware(MCPCORSMiddleware,integration=app.state.mcp)
 
     return app
 

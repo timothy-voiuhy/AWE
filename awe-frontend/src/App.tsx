@@ -45,6 +45,7 @@ const SessionWorkspace = lazy(() => import('./features/terminal/SessionWorkspace
 const NetworkGraphPage = lazy(() => import('./features/network/NetworkGraphPage').then(m => ({ default: m.NetworkGraphPage })))
 const ModelsPage = lazy(() => import('./features/models/ModelsPage').then(m => ({ default: m.ModelsPage })))
 const CoveragePage = lazy(() => import('./features/network/CoveragePage').then(m => ({ default: m.CoveragePage })))
+const McpPage = lazy(() => import('./features/integrations/McpPage').then(m => ({ default: m.McpPage })))
 
 type WorkspaceNavItem = {
   path: string
@@ -177,6 +178,7 @@ export function App() {
           <NavLink onClick={() => setSidebarOpen(false)} title="Database" className={({ isActive }) => isActive ? 'active' : ''} to="/database"><span aria-hidden="true">▦</span><em>Database</em></NavLink>
           <NavLink onClick={() => setSidebarOpen(false)} title="Docker" className={({ isActive }) => isActive ? 'active' : ''} to="/docker"><img src="/assets/icons/docker.png" alt="" /><em>Docker</em></NavLink>
           <NavLink onClick={() => setSidebarOpen(false)} title="Settings" className={({ isActive }) => isActive ? 'active' : ''} to="/settings"><img src="/assets/icons/settings-512.png" alt="" /><em>Settings</em></NavLink>
+          <NavLink onClick={() => setSidebarOpen(false)} title="MCP & agents" className={({ isActive }) => isActive ? 'active' : ''} to="/integrations"><span aria-hidden="true">⌘</span><em>MCP & agents</em></NavLink>
           {projectId && <div className="workspace-nav"><small>Workspace</small>{workspaceNav.map((item) => <div className={item.children ? 'nav-group' : undefined} key={item.label}><NavLink onClick={() => setSidebarOpen(false)} title={item.label} end={!item.path} className={({ isActive }) => isActive ? 'active' : ''} to={`/projects/${projectId}${item.path}`}>{item.icon ? <img src={item.icon} alt="" /> : <span>{item.glyph}</span>}<em>{item.label}</em></NavLink>{item.children && <div className="nav-children">{item.children.map((child) => <NavLink onClick={() => setSidebarOpen(false)} title={child.label} className={({ isActive }) => isActive ? 'active' : ''} to={`/projects/${projectId}${child.path}`} key={child.label}>{child.icon ? <img src={child.icon} alt="" /> : <span>{child.glyph}</span>}<em>{child.label}</em></NavLink>)}</div>}</div>)}</div>}
         </nav>
         <button className="logout-button" title="Sign out" onClick={() => logout.mutate()}><span>⇥</span><em>Sign out</em></button>
@@ -185,6 +187,7 @@ export function App() {
       <div className="route-content">
       <Suspense fallback={<div className="route-loading"><Spinner label="Loading…" /></div>}>
       <Routes>
+        <Route path="/integrations" element={<McpPage />} />
         <Route path="/settings/*" element={<AppSettingsPage />} />
         <Route path="/projects" element={<ProjectList />} />
         <Route path="/projects/:projectId" element={<ProjectWorkspace />} />

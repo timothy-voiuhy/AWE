@@ -12,6 +12,7 @@ const { readSettings } = require('./app-settings.cjs')
 const { installDecoderWorkspaces } = require('./decoder-workspaces.cjs')
 const { installComparerWorkspaces } = require('./comparer-workspaces.cjs')
 const { Tabs } = require('./tabs.cjs')
+const { BrowserBridge, agentContext } = require('./browser-agent.cjs')
 const { installWindowShortcuts } = require('./shortcuts.cjs')
 let runtime, tabs, window, decoderWorkspaces, comparerWorkspaces, closing = false
 function startup(status) { if (window && !window.isDestroyed()) window.webContents.send('awe:startup', status) }
@@ -70,15 +71,18 @@ async function boot() {
   })
   appSession.webRequest.onBeforeSendHeaders({ urls: [`${runtime.origin}/*`, `${runtime.backend}/*`, runtime.origin.replace('http:', 'ws:') + '/*'] }, (details, callback) => callback({ requestHeaders: { ...details.requestHeaders, 'X-AWE-Desktop-Token': runtime.token } }))
   async function api(route, method = 'GET', body) {
+    const delegated = agentContext.getStore()
     const cookies = await appSession.cookies.get({ url: runtime.origin })
     const response = await fetch(runtime.backend + '/api/v1' + route, { method,
-      headers: { 'X-AWE-Desktop-Token': runtime.token, 'Content-Type': 'application/json', Cookie: cookies.map(c => `${c.name}=${c.value}`).join('; '), 'X-AWE-CSRF': cookies.find(c => c.name === 'awe_csrf')?.value || '' },
+      headers: { 'X-AWE-Desktop-Token': runtime.token, 'Content-Type': 'application/json', Cookie: delegated ? delegated.cookie : cookies.map(c => `${c.name}=${c.value}`).join('; '), 'X-AWE-CSRF': delegated ? delegated.csrf : cookies.find(c => c.name === 'awe_csrf')?.value || '' },
       ...(body ? { body: JSON.stringify(body) } : {}) })
     if (!response.ok) { const detail = await response.json().catch(() => ({})); throw Error(`${method} ${route}: ${JSON.stringify(detail.detail || response.status)}`) }
     return response.status === 204 ? undefined : response.json()
   }
   const modelDrafts = new ModelDrafts(path.join(data, 'model-drafts'))
   tabs = new Tabs(window, runtime, api, () => appSettings)
+  const agentResource = runtime.packaged ? path.join(runtime.root, 'runtime') : runtime.root
+  runtime.browserAgent = await new BrowserBridge(tabs, runtime, fs.readFileSync(path.join(agentResource, 'awe-backend/awe_backend/browser_agent_dom.js'), 'utf8')).start()
   ipcMain.handle('awe:desktop', async (event, operation, data) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || new URL(event.senderFrame.url).origin !== runtime.origin) throw Error('Untrusted desktop IPC sender')
     if (!data || typeof data !== 'object') throw Error('Invalid desktop request')

@@ -83,3 +83,12 @@ from .routes import websocket_live
 router.include_router(websocket_live.router)
 from .routes import crawler
 router.include_router(crawler.router)
+
+from .routes import mcp_control
+router.include_router(mcp_control.router)
+
+from .routes import agent_utilities
+router.include_router(agent_utilities.router)
+
+from .routes import browser_agent
+router.include_router(browser_agent.router)

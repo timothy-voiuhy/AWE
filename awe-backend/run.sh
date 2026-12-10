@@ -31,7 +31,7 @@ dependency_hash() {
 
 dependencies_work() {
     "${PYTHON_BIN}" -c \
-        "import awe_backend, docker, fastapi, itsdangerous, pwdlib, pymongo, pydantic_settings, uvicorn" \
+        "import awe_backend, docker, fastapi, itsdangerous, pwdlib, pymongo, pydantic_settings, uvicorn, mcp, jsonschema, jwt" \
         >/dev/null 2>&1
 }
 

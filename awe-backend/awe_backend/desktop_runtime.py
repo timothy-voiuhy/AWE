@@ -43,7 +43,7 @@ async def run():
     class Guard:
         def __init__(self, wrapped): self.app = wrapped
         async def __call__(self, scope, receive, send):
-            if scope['type'] in ('http', 'websocket') and scope.get('path', '').startswith('/api/'):
+            if scope['type'] in ('http', 'websocket') and scope.get('path', '').startswith('/api/') and scope.get('path') != settings.api_prefix + '/mcp':
                 headers = dict(scope.get('headers', []))
                 if not secrets.compare_digest(headers.get(b'x-awe-desktop-token', b''), token.encode()):
                     if scope['type'] == 'websocket':

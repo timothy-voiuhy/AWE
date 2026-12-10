@@ -1,6 +1,11 @@
 """Testing API handlers and helpers."""
 
 import httpx
+from itertools import islice
+from urllib.parse import urlsplit
+
+from bson import ObjectId
+from bson.errors import InvalidId
 
 from ..intruder_jobs import IntruderJobManager
 from ..intruder_jobs import IntruderJobNotFound
@@ -17,6 +22,7 @@ from ..schemas import IntruderResult
 from ..schemas import ProjectSettings
 from ..schemas import RepeaterRequest
 from ..schemas import RepeaterResponse
+from ..schemas import ScopeConfig
 from ..schemas import WebSocketConnection
 from ..schemas import WebSocketFrame
 from ..schemas import WebSocketSendRequest
@@ -28,7 +34,7 @@ from fastapi import Depends
 from fastapi import HTTPException
 from pymongo.errors import PyMongoError
 from .dependencies import get_intruder_job_manager, get_intruder_service, get_project_store, get_proxy_control, get_replay_service, get_repository_factory, get_websocket_client
-from .traffic_helpers import _host_in_project_scope
+from .traffic_helpers import _host_in_project_scope, _traffic_project_query
 from fastapi import APIRouter
 
 router = APIRouter()
@@ -126,12 +132,31 @@ def _websocket_frame(doc: dict) -> WebSocketFrame:
     return WebSocketFrame.model_validate({**doc, "id": str(doc["_id"])})
 
 
+def _websocket_belongs_to_project(doc: dict, project_id: str, target: str, scope: ScopeConfig) -> bool:
+    # Explicit ownership takes precedence, even when projects share a target.
+    if doc.get("project_id"):
+        return doc["project_id"] == project_id
+    # Unmarked external-device and legacy captures follow HTTP traffic scope.
+    url = doc.get("url") or f"wss://{doc.get('host', '')}{doc.get('path') or '/'}"
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme not in {"ws", "wss"}:
+            return False
+        http_url = parsed._replace(scheme="https" if parsed.scheme == "wss" else "http").geturl()
+        return _host_in_project_scope(http_url, target, scope)
+    except ValueError:
+        return False
+
+
 @router.get("/projects/{project_id}/websockets", response_model=list[WebSocketConnection], tags=["websockets"])
 def list_websocket_connections(project_id: str, limit: int = 200, store: ProjectStore = Depends(get_project_store), repositories: LegacyRepositoryFactory = Depends(get_repository_factory)) -> list[WebSocketConnection]:
     try:
-        store.project_dir(project_id)
-        docs = repositories.websocket_db().ws_connections.find({}).sort("opened_at", -1).limit(max(1, min(limit, 1000)))
-        return [_websocket_connection(doc) for doc in docs]
+        project = store.get(project_id)
+        scope = store.get_scope(project_id)
+        query = _traffic_project_query(project_id, project.target, scope)
+        docs = repositories.websocket_db().ws_connections.find(query).sort("opened_at", -1)
+        visible = (doc for doc in docs if _websocket_belongs_to_project(doc, project_id, project.target, scope))
+        return [_websocket_connection(doc) for doc in islice(visible, max(1, min(limit, 1000)))]
     except ProjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Project not found") from exc
     except PyMongoError as exc:
@@ -141,8 +166,17 @@ def list_websocket_connections(project_id: str, limit: int = 200, store: Project
 @router.get("/projects/{project_id}/websockets/{connection_id}/frames", response_model=list[WebSocketFrame], tags=["websockets"])
 def list_websocket_frames(project_id: str, connection_id: str, store: ProjectStore = Depends(get_project_store), repositories: LegacyRepositoryFactory = Depends(get_repository_factory)) -> list[WebSocketFrame]:
     try:
-        store.project_dir(project_id)
-        docs = repositories.websocket_db().ws_frames.find({"conn_id": connection_id}).sort("timestamp", 1).limit(2000)
+        project = store.get(project_id)
+        scope = store.get_scope(project_id)
+        try:
+            object_id = ObjectId(connection_id)
+        except (InvalidId, ValueError) as exc:
+            raise HTTPException(status_code=404, detail="WebSocket connection not found") from exc
+        database = repositories.websocket_db()
+        connection = database.ws_connections.find_one({"_id": object_id})
+        if not connection or not _websocket_belongs_to_project(connection, project_id, project.target, scope):
+            raise HTTPException(status_code=404, detail="WebSocket connection not found")
+        docs = database.ws_frames.find({"conn_id": connection_id}).sort("timestamp", 1).limit(2000)
         return [_websocket_frame(doc) for doc in docs]
     except ProjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Project not found") from exc

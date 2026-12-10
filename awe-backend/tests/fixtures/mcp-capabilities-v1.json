@@ -1,0 +1,2465 @@
+{
+  "catalog_version": "1.0",
+  "capabilities": [
+    {
+      "name": "awe.ai.create_ai_conversation",
+      "module": "ai",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/ai/conversations",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.ai.get_ai_conversation",
+      "module": "ai",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/ai/conversations/{conversation_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "ec61575892f12c95407580de47aeb5f5bfcf9837b89693ad3ff4b9c250dea2fd"
+    },
+    {
+      "name": "awe.ai.get_ai_settings",
+      "module": "ai",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/ai/settings",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.ai.list_ai_approvals",
+      "module": "ai",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/ai/approvals",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.ai.list_ai_conversations",
+      "module": "ai",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/ai/conversations",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.ai.put_ai_settings",
+      "module": "ai",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/ai/settings",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "77aab39e39dc101abb64edf5134ed3b2a8706e1ad85494dd2690f87412f1e42c"
+    },
+    {
+      "name": "awe.ai.resolve_ai_approval",
+      "module": "ai",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/ai/approvals/{approval_id}",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "bac5ac879124b24cc50f19ed413cd8154009dd8b4d0c2dfb04fbfdd728a6082d"
+    },
+    {
+      "name": "awe.ai.send_ai_message",
+      "module": "ai",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/ai/conversations/{conversation_id}/messages",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "fed8cb01c45bbb09883bddfb8c9f31f20621ccb42d6a0f012b27c6568c4da57f"
+    },
+    {
+      "name": "awe.ai.stream_ai_message",
+      "module": "ai",
+      "method": "WEBSOCKET",
+      "path": "/api/v1/projects/{project_id}/ai/conversations/{conversation_id}/stream",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "3fd0f4f67d801c967b3682dddf37c0abbee9681398897283e57f8d2670906870"
+    },
+    {
+      "name": "awe.backups.backup_status",
+      "module": "backups",
+      "method": "GET",
+      "path": "/api/v1/backups/status",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.backups.discard_upload",
+      "module": "backups",
+      "method": "DELETE",
+      "path": "/api/v1/backups/{token}",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "678a96209355f965810c3035223bdf1d8f8c5a69b7d66d87a925595b8ae0d6df"
+    },
+    {
+      "name": "awe.backups.export_database",
+      "module": "backups",
+      "method": "GET",
+      "path": "/api/v1/database/backup",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "c5e76f4a7501147d3d8813f8730ca8dbcc613401b1238f19ccc1b13eb2bfd15c"
+    },
+    {
+      "name": "awe.backups.export_project",
+      "module": "backups",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/export",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.backups.import_project",
+      "module": "backups",
+      "method": "POST",
+      "path": "/api/v1/projects/import",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "fe1665dd19b041e87bc8ea123202d8e88522e848ba8d1939d6eca3b512bff850"
+    },
+    {
+      "name": "awe.backups.inspect_backup",
+      "module": "backups",
+      "method": "POST",
+      "path": "/api/v1/backups/inspect",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "5fe279c59dba553139a1087740c76eedcba9c36919e270f38e37aec6e7bff5e4"
+    },
+    {
+      "name": "awe.backups.preview_backup",
+      "module": "backups",
+      "method": "GET",
+      "path": "/api/v1/backups/{token}",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "678a96209355f965810c3035223bdf1d8f8c5a69b7d66d87a925595b8ae0d6df"
+    },
+    {
+      "name": "awe.backups.restore_database",
+      "module": "backups",
+      "method": "POST",
+      "path": "/api/v1/database/restore",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "e95cb7f151c14378dba4e907ffd8ceea901700386e762db44c07f0bb910f877d"
+    },
+    {
+      "name": "awe.browser.agent_action",
+      "module": "browser",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/browser/agent/sessions/{session_id}/action",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "32ce2ee2ea1b992a18a0699834bc66add10e86ad73a1628e470c20622bb0547e"
+    },
+    {
+      "name": "awe.browser.agent_capabilities",
+      "module": "browser",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/browser/agent/capabilities",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.browser.agent_close_session",
+      "module": "browser",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/browser/agent/sessions/{session_id}",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0b0f062f00b5c0a78a2251bc348490f5909c3ad76a379fd65de6c761793ee23e"
+    },
+    {
+      "name": "awe.browser.agent_cookies",
+      "module": "browser",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/browser/agent/sessions/{session_id}/cookies",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0b0f062f00b5c0a78a2251bc348490f5909c3ad76a379fd65de6c761793ee23e"
+    },
+    {
+      "name": "awe.browser.agent_create_session",
+      "module": "browser",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/browser/agent/sessions",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "484d699028d6b51241cef9b60226300bfcbe93dec57d25a6955751f5e7348583"
+    },
+    {
+      "name": "awe.browser.agent_list_sessions",
+      "module": "browser",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/browser/agent/sessions",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.browser.agent_navigate",
+      "module": "browser",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/browser/agent/sessions/{session_id}/navigate",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "3d2115283acadfde0d39671b96ec361e8afa39b6468928aaca697dd4a51878a1"
+    },
+    {
+      "name": "awe.browser.agent_screenshot",
+      "module": "browser",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/browser/agent/sessions/{session_id}/screenshot",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "416aa73a8eef4edff5408973f652cad2c44f68d592e69bfdc143ce0a30d492cf"
+    },
+    {
+      "name": "awe.browser.agent_snapshot",
+      "module": "browser",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/browser/agent/sessions/{session_id}/snapshot",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "07ac1d61ee850d100f17936fb36aa12b157e5a8eed373e229947fb4c3efcde3f"
+    },
+    {
+      "name": "awe.browser.browser_vnc",
+      "module": "browser",
+      "method": "WEBSOCKET",
+      "path": "/api/v1/projects/{project_id}/browser/sessions/{session_id}/vnc",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "63f8ebd8172c5f53a88b699f747f4b5827b3aee3276139947f25451721f2a2a2"
+    },
+    {
+      "name": "awe.browser.close_browser",
+      "module": "browser",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/browser/sessions/{session_id}",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0b0f062f00b5c0a78a2251bc348490f5909c3ad76a379fd65de6c761793ee23e"
+    },
+    {
+      "name": "awe.browser.create_browser_session",
+      "module": "browser",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/browser/sessions",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "cd65b21c53d1b141952b487ee4c2770fbe25bee5634b3314c86ebe3e4050464f"
+    },
+    {
+      "name": "awe.browser.list_browser_sessions",
+      "module": "browser",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/browser/sessions",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.browser.navigate_browser",
+      "module": "browser",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/browser/sessions/{session_id}/navigate",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "fbea5b8d1305ec2422f494875fac7b5f33dd269d8414a18a7342d46b738449b0"
+    },
+    {
+      "name": "awe.catalog.assign_items",
+      "module": "catalog",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/catalog/assignments",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "a20bcc174f17ec60204cf0a6a4810eb2be4d27fb340e4c84d930a1d9abf8cda7"
+    },
+    {
+      "name": "awe.catalog.create_category",
+      "module": "catalog",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/catalog/categories",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "803ed8849df982c363eb588247e92862346a21101dc5e84595eee501eb207c65"
+    },
+    {
+      "name": "awe.catalog.delete_category",
+      "module": "catalog",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/catalog/categories/{category_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "aa481dd6a796bc6bfa7a5c486da7e9ba5c497b4b13c6a2f1a7f6f63a99180c65"
+    },
+    {
+      "name": "awe.catalog.organization",
+      "module": "catalog",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/catalog/organization",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.catalog.update_category",
+      "module": "catalog",
+      "method": "PATCH",
+      "path": "/api/v1/projects/{project_id}/catalog/categories/{category_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "95010e9972aceddccce5d62dd5267b25bf1be653965b06dab19bc49a2ac129a2"
+    },
+    {
+      "name": "awe.comparer.compare",
+      "module": "comparer",
+      "method": "POST",
+      "path": "/api/v1/utilities/comparer",
+      "permission": "write",
+      "global_only": false,
+      "stateless": true,
+      "schema_sha256": "ee4f0388d18df954ec12b5696f7950a6a2fca9fd9962d2d6f66c31842a468f4f"
+    },
+    {
+      "name": "awe.coverage.transform_coverage",
+      "module": "coverage",
+      "method": "GET",
+      "path": "/api/v1/coverage/transforms",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.crawler.capabilities",
+      "module": "crawler",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/crawler/capabilities",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.crawler.close_recorder",
+      "module": "crawler",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/crawler/recorders/{identifier}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "20d4a9293dada35904c16ab2659cdd5b6f719eab422bd70c274057704f6399f3"
+    },
+    {
+      "name": "awe.crawler.compare",
+      "module": "crawler",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/crawler/compare",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "2c63534198cbf918bbf93919b46edd99aa59129c8ef28faf5e1d2863804d5607"
+    },
+    {
+      "name": "awe.crawler.control",
+      "module": "crawler",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/crawler/runs/{identifier}/{action}",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "165f02ef131e4d05ee00b6eabb8a31183f3a207fa59b3d3d0b90356a88bf6eb7"
+    },
+    {
+      "name": "awe.crawler.create",
+      "module": "crawler",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/crawler/runs",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "d202f68480f86bf239be6cc810ec9119c96e8f028f5bd44196e9576b2167c4fe"
+    },
+    {
+      "name": "awe.crawler.dataset",
+      "module": "crawler",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/crawler/runs/{identifier}/{dataset}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "37cb171ddf8212f193b87139a60c940bea871d1e657c076c8dadadd49f5dd9bb"
+    },
+    {
+      "name": "awe.crawler.delete",
+      "module": "crawler",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/crawler/runs/{identifier}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "20d4a9293dada35904c16ab2659cdd5b6f719eab422bd70c274057704f6399f3"
+    },
+    {
+      "name": "awe.crawler.export",
+      "module": "crawler",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/crawler/runs/{identifier}/export",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "7f9cbbbeaa9ea67ad227070f0c6c6940b439daa741a44b7eeb4740d1e5d0ee90"
+    },
+    {
+      "name": "awe.crawler.get",
+      "module": "crawler",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/crawler/runs/{identifier}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "20d4a9293dada35904c16ab2659cdd5b6f719eab422bd70c274057704f6399f3"
+    },
+    {
+      "name": "awe.crawler.record_login",
+      "module": "crawler",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/crawler/recorders",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0e44b74996303d7c649b502faec6034b0c687f1d57c1d08b1fbd2f7e35c16ebe"
+    },
+    {
+      "name": "awe.crawler.recorder_command",
+      "module": "crawler",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/crawler/recorders/{identifier}/command",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "e23d59ddf79b72747c821aac48d4ecb2b86dc1771cb45544b2d65806c0d071e7"
+    },
+    {
+      "name": "awe.crawler.request_detail",
+      "module": "crawler",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/crawler/runs/{identifier}/requests/{request_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "b3ee18e4c4136b27b347bb2d0d71a13332b600306f0b7587b729756a88523b43"
+    },
+    {
+      "name": "awe.crawler.runs",
+      "module": "crawler",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/crawler/runs",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.crawler.screenshot",
+      "module": "crawler",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/crawler/runs/{identifier}/screenshots/{state_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "148dc48dc96f46a76717d700ffadf69cf073d0001c6233f451603dd579c00cf0"
+    },
+    {
+      "name": "awe.decoder.decode_recipe",
+      "module": "decoder",
+      "method": "POST",
+      "path": "/api/v1/utilities/decoder",
+      "permission": "write",
+      "global_only": false,
+      "stateless": true,
+      "schema_sha256": "74488294b63d099e638e9126451eec8a062f1405021d1f2714e1b97657f9f823"
+    },
+    {
+      "name": "awe.decoder.decoder_operations",
+      "module": "decoder",
+      "method": "GET",
+      "path": "/api/v1/utilities/decoder/operations",
+      "permission": "read",
+      "global_only": false,
+      "stateless": true,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.docker-terminals.attach",
+      "module": "docker-terminals",
+      "method": "WEBSOCKET",
+      "path": "/api/v1/docker/terminals/{sid}/stream",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "31de5a0dfa9a1ddd2b0624ccfab9f7cc5c39323dfc07e739a8cc7005ad56542b"
+    },
+    {
+      "name": "awe.docker-terminals.create_terminal",
+      "module": "docker-terminals",
+      "method": "POST",
+      "path": "/api/v1/docker/terminals",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "cc391595a7b511b1ecee306e1b9e7b8b22c0ae8e918f884e15afd7ae003acc2c"
+    },
+    {
+      "name": "awe.docker-terminals.delete_terminal",
+      "module": "docker-terminals",
+      "method": "DELETE",
+      "path": "/api/v1/docker/terminals/{sid}",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "487894592bdc47b274bd8f81ad5539a5c2d4ed63ad292a3250fc976d777c7fa0"
+    },
+    {
+      "name": "awe.docker-terminals.get_terminal",
+      "module": "docker-terminals",
+      "method": "GET",
+      "path": "/api/v1/docker/terminals/{sid}",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "487894592bdc47b274bd8f81ad5539a5c2d4ed63ad292a3250fc976d777c7fa0"
+    },
+    {
+      "name": "awe.docker-terminals.list_terminals",
+      "module": "docker-terminals",
+      "method": "GET",
+      "path": "/api/v1/docker/terminals",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.docker-terminals.rename_terminal",
+      "module": "docker-terminals",
+      "method": "PATCH",
+      "path": "/api/v1/docker/terminals/{sid}",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "c3917255f456371a42e7791c1ddadfd514092e7277c9385a5bceed642739810b"
+    },
+    {
+      "name": "awe.docker-terminals.stop_terminal",
+      "module": "docker-terminals",
+      "method": "POST",
+      "path": "/api/v1/docker/terminals/{sid}/stop",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "487894592bdc47b274bd8f81ad5539a5c2d4ed63ad292a3250fc976d777c7fa0"
+    },
+    {
+      "name": "awe.docker-terminals.transcript",
+      "module": "docker-terminals",
+      "method": "GET",
+      "path": "/api/v1/docker/terminals/{sid}/transcript",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "487894592bdc47b274bd8f81ad5539a5c2d4ed63ad292a3250fc976d777c7fa0"
+    },
+    {
+      "name": "awe.docker.build_docker_image",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/images/build",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "ef5e36ac59400c6beece40e12343618370494edfb95ce1833d905b4fcc9c1d3f"
+    },
+    {
+      "name": "awe.docker.cancel_docker_operation",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/operations/{operation_id}/cancel",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "1c2da190aacbf4b9f6a9ed36fabad860a20a49728b2ab01225c4be985f64ee9a"
+    },
+    {
+      "name": "awe.docker.check_tool_image_updates",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/images/check-updates",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.docker.create_docker_tool",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/tools",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "33961aa54cf6b7a16e259e27225461d00a96148971e3fba8f8fbec491706ba18"
+    },
+    {
+      "name": "awe.docker.delete_docker_tool",
+      "module": "docker",
+      "method": "DELETE",
+      "path": "/api/v1/docker/tools/{key}",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "a1e2c1ef19e9164b414dc6465e59910509c5e749152e7e4ea5c67430bb388517"
+    },
+    {
+      "name": "awe.docker.docker_logs",
+      "module": "docker",
+      "method": "GET",
+      "path": "/api/v1/docker/containers/{container_id}/logs",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "fe78eaeaf118746b4b71d763fd061ace8742abb264cd801e6a9bfeaef36dc2c5"
+    },
+    {
+      "name": "awe.docker.docker_status",
+      "module": "docker",
+      "method": "GET",
+      "path": "/api/v1/docker/status",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.docker.get_docker_operation",
+      "module": "docker",
+      "method": "GET",
+      "path": "/api/v1/docker/operations/{operation_id}",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "1c2da190aacbf4b9f6a9ed36fabad860a20a49728b2ab01225c4be985f64ee9a"
+    },
+    {
+      "name": "awe.docker.get_tool_preflight",
+      "module": "docker",
+      "method": "GET",
+      "path": "/api/v1/docker/tools/{key}/preflight",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "a1e2c1ef19e9164b414dc6465e59910509c5e749152e7e4ea5c67430bb388517"
+    },
+    {
+      "name": "awe.docker.list_docker_containers",
+      "module": "docker",
+      "method": "GET",
+      "path": "/api/v1/docker/containers",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.docker.list_docker_images",
+      "module": "docker",
+      "method": "GET",
+      "path": "/api/v1/docker/images",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.docker.list_docker_tools",
+      "module": "docker",
+      "method": "GET",
+      "path": "/api/v1/docker/tools",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.docker.list_recent_docker_tool_runs",
+      "module": "docker",
+      "method": "GET",
+      "path": "/api/v1/docker/operations",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "111a5c4ff55d4450b8e245974d66ee8e1e0d0592f01bc9b5a7510153e404ba8e"
+    },
+    {
+      "name": "awe.docker.operate_one_tool_image",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/tools/{key}/image/{operation}",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "56ee1991b9e2509d9232c7a68d1ddfac6c4ac7aab1fa22970de4694f9c4a27ec"
+    },
+    {
+      "name": "awe.docker.operate_tool_images",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/tools/images/{operation}",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "f0799eaebdcdc0a068cb3c37fff53001ed99ed491ec061a7702d2f7560830d9a"
+    },
+    {
+      "name": "awe.docker.prune_docker",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/prune",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.docker.pull_docker_image",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/images/pull",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "1c155639a38f8b7fedff4fccfc500873a34674670dd7cef24d02f39c4e408d76"
+    },
+    {
+      "name": "awe.docker.remove_docker_container",
+      "module": "docker",
+      "method": "DELETE",
+      "path": "/api/v1/docker/containers/{container_id}",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "fe78eaeaf118746b4b71d763fd061ace8742abb264cd801e6a9bfeaef36dc2c5"
+    },
+    {
+      "name": "awe.docker.remove_docker_image",
+      "module": "docker",
+      "method": "DELETE",
+      "path": "/api/v1/docker/images/{image}",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "3076bdfcb98617afc7037b9be80e40239bec1bda4ec79a2b9c554ea691dca49d"
+    },
+    {
+      "name": "awe.docker.run_docker_tool",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/docker/tools/{key}/runs",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0681dfc15c7ba345d6fd7e4dc0a859331d9671a91eda50088ccf656ba670bade"
+    },
+    {
+      "name": "awe.docker.start_docker_container",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/containers/{container_id}/start",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "fe78eaeaf118746b4b71d763fd061ace8742abb264cd801e6a9bfeaef36dc2c5"
+    },
+    {
+      "name": "awe.docker.stop_docker_container",
+      "module": "docker",
+      "method": "POST",
+      "path": "/api/v1/docker/containers/{container_id}/stop",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "fe78eaeaf118746b4b71d763fd061ace8742abb264cd801e6a9bfeaef36dc2c5"
+    },
+    {
+      "name": "awe.docker.update_docker_tool",
+      "module": "docker",
+      "method": "PUT",
+      "path": "/api/v1/docker/tools/{key}",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "c4a0b1f48656c881c2898b16f8be6396503516e0e38b46d8b5526a7e2d98cf9e"
+    },
+    {
+      "name": "awe.evidence.create_evidence",
+      "module": "evidence",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/evidence",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "8b8fc482ea1e33b4e4c8f9370cf7fd61d4b0ded77af46d161f7fb75f57f0500c"
+    },
+    {
+      "name": "awe.evidence.delete_evidence",
+      "module": "evidence",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/evidence/{evidence_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "33575b6ee9b1dca80a5720c0da3d4544ec5519b70edba4726825332ee94c954a"
+    },
+    {
+      "name": "awe.evidence.get_evidence",
+      "module": "evidence",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/evidence/{evidence_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "33575b6ee9b1dca80a5720c0da3d4544ec5519b70edba4726825332ee94c954a"
+    },
+    {
+      "name": "awe.evidence.list_evidence",
+      "module": "evidence",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/evidence",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "c7b68febf05c7364c3b6cdbae9e0d0d5819fb4298e7a67930011835848c2d7fe"
+    },
+    {
+      "name": "awe.graphql.execute_graphql",
+      "module": "graphql",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/graphql/execute",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "7b2412fecfa9b30c1c78b40129832cb8a427e72ef80ae309e18bd9deb88a3fab"
+    },
+    {
+      "name": "awe.intercept.configure_intercept",
+      "module": "intercept",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/intercept",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "7872ff29e795bf861839027662001e942045277cca98e504301fda8e094713a7"
+    },
+    {
+      "name": "awe.intercept.list_pending_intercepts",
+      "module": "intercept",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/intercept/pending",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.intercept.resolve_intercept",
+      "module": "intercept",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/intercept/{request_id}/resolve",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "6fd188f91d3668bd56613fd4d14450d852c2bc2e1a0135147d3ff22f2c44c211"
+    },
+    {
+      "name": "awe.intruder.cancel_intruder_job",
+      "module": "intruder",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/intruder/jobs/{job_id}/cancel",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "7d130003d359ef7038dd29cf14c98923f5550fe6f6dbf7cc74b0b975f31949e1"
+    },
+    {
+      "name": "awe.intruder.get_intruder_job",
+      "module": "intruder",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/intruder/jobs/{job_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "7d130003d359ef7038dd29cf14c98923f5550fe6f6dbf7cc74b0b975f31949e1"
+    },
+    {
+      "name": "awe.intruder.list_intruder_jobs",
+      "module": "intruder",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/intruder/jobs",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.intruder.run_intruder",
+      "module": "intruder",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/intruder/runs",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "884023f2659fad996307358c4a1ce82f94fe11ba0130ec5cbea431fbffb1ae40"
+    },
+    {
+      "name": "awe.intruder.start_intruder_job",
+      "module": "intruder",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/intruder/jobs",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "884023f2659fad996307358c4a1ce82f94fe11ba0130ec5cbea431fbffb1ae40"
+    },
+    {
+      "name": "awe.jwt.inspect_token",
+      "module": "jwt",
+      "method": "POST",
+      "path": "/api/v1/utilities/jwt/inspect",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": true,
+      "schema_sha256": "34ca6bfb42c78e900b9af6e8980fe28210d531937c9a5d20edaacd9a393970a8"
+    },
+    {
+      "name": "awe.jwt.scan_jwt_69156795",
+      "module": "jwt",
+      "method": "POST",
+      "path": "/api/v1/jwt/scan",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "eb175eb406bc5b800de4c7a2484a82b3fab63d4ea1e715a1955754789f2247ea"
+    },
+    {
+      "name": "awe.jwt.scan_jwt_cc220dc3",
+      "module": "jwt",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/jwt/scan",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "7a22894089b429d433456d3fb18dd8b9f7ec3d24d942d2a30e759bbd286769f0"
+    },
+    {
+      "name": "awe.jwt.sign_token",
+      "module": "jwt",
+      "method": "POST",
+      "path": "/api/v1/utilities/jwt/sign",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": true,
+      "schema_sha256": "1d8344d15a39bd2c895f3a296385d2aa782a82e03aca8954ce0b2791556da900"
+    },
+    {
+      "name": "awe.models.create",
+      "module": "models",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/models",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0860d2f4acd2040d051a42caa9de285ddb8412f89bb2dae95ba55457a078885a"
+    },
+    {
+      "name": "awe.models.duplicate",
+      "module": "models",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/models/{model_id}/duplicate",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "95a5ebb3c99a8bbc493247f6776df604f57654b42ed214d7222611508be1020d"
+    },
+    {
+      "name": "awe.models.export",
+      "module": "models",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/models/{model_id}/export",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "f0360ad8430b9ae447b00d2c0ec8b17db62f319f04af1acdb6b281119e26ff0e"
+    },
+    {
+      "name": "awe.models.get",
+      "module": "models",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/models/{model_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "3787bd349671a05987be4aadb689074a1ae0d7959de3b51be254164522a02b08"
+    },
+    {
+      "name": "awe.models.import_model",
+      "module": "models",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/models/import",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "59b20cc28517b4be3044b7801dbe732e34a237b08d11d334d1f07676e29e2c54"
+    },
+    {
+      "name": "awe.models.list_models",
+      "module": "models",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/models",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "4a636393ee91c9990ca992d19209b1437b7d7545a3d0cc7ad42986c2afbc6cf5"
+    },
+    {
+      "name": "awe.models.restore",
+      "module": "models",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/models/{model_id}/restore",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "63f15f71fdcf584114e85b9ac1a86ef7dac969026591761273eae3113c81b582"
+    },
+    {
+      "name": "awe.models.restore_version",
+      "module": "models",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/models/{model_id}/versions/{revision}/restore",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "9f6832b6cd9ba69b2c66330642fafce2c8b415b25ac4cf7fc408bf99b201ce4d"
+    },
+    {
+      "name": "awe.models.trash",
+      "module": "models",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/models/{model_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "4ba8f221345c893fa19e25d6d8cc923081bcbde98c979cdc17f27f15c235a278"
+    },
+    {
+      "name": "awe.models.update",
+      "module": "models",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/models/{model_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "1a89c0274cac52e7be7ec09f6ca385d0727f58ea09d2cedd862946d11e0ab380"
+    },
+    {
+      "name": "awe.models.version",
+      "module": "models",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/models/{model_id}/versions/{revision}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "95a5c85fdf39b85c1780d692640fe9e7f1fffec8e602985613ba811c0c963da8"
+    },
+    {
+      "name": "awe.models.versions",
+      "module": "models",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/models/{model_id}/versions",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "f0360ad8430b9ae447b00d2c0ec8b17db62f319f04af1acdb6b281119e26ff0e"
+    },
+    {
+      "name": "awe.network.add_network_manual",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/network/manual",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "ea7bdabbd49f664b9d6cbe771f537460a18581868f51f5fed73a611c9eb42354"
+    },
+    {
+      "name": "awe.network.create_graph_entity",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/investigations/{investigation_id}/entities",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "875443144409c8de8b10f2d7f62162eeb0b35080eec9caffb7d41a4cfb4c3e70"
+    },
+    {
+      "name": "awe.network.create_graph_relationship",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/investigations/{investigation_id}/relationships",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "5d9ff1768369eccb71a9ae6994d83bb63b5225567a8c5e5730533e443d1cc55c"
+    },
+    {
+      "name": "awe.network.create_investigation",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/investigations",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "6d5eea2f8397da5be617653393b215ad122d8b307722677b16d940dbd7e4126b"
+    },
+    {
+      "name": "awe.network.delete_graph_entity",
+      "module": "network",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/investigations/{investigation_id}/entities/{entity_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "bedab8fe958b6e6cb1960c8f447f8b2cfadfe48fc5aec4b709eb015cf851661a"
+    },
+    {
+      "name": "awe.network.delete_graph_relationship",
+      "module": "network",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/investigations/{investigation_id}/relationships/{relationship_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "eb64c103444f013d89ab559bf476b548b63795728ff039e6108830bd0a5d5913"
+    },
+    {
+      "name": "awe.network.delete_investigation",
+      "module": "network",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/investigations/{investigation_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "78549cc1d6a8e3e9a6f31d927c858fc4536ac7443d5687263676cc8bfcdf5bf6"
+    },
+    {
+      "name": "awe.network.get_investigation_graph",
+      "module": "network",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/investigations/{investigation_id}/graph",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "e315a15183d1bdac27dffa4d35883365175031e5aaac3928d832c74e82f5cae5"
+    },
+    {
+      "name": "awe.network.get_network_graph",
+      "module": "network",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/network",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.network.list_investigations",
+      "module": "network",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/investigations",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.network.merge_graph_entity",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/investigations/{investigation_id}/entities/{entity_id}/merge",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "007248b4342059da607a6438a5a146e06a80aa40bd92f1dcfae4096c8c341d5d"
+    },
+    {
+      "name": "awe.network.save_graph_preferences",
+      "module": "network",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/investigations/{investigation_id}/preferences",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "a2ae4fd74730f56a785f624cba559d48a7de24c2356ad628597c607519fd7873"
+    },
+    {
+      "name": "awe.network.update_graph_identity",
+      "module": "network",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/investigations/{investigation_id}/entities/{entity_id}/identity",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "2902bb5a35cf66cd7b6df6d987dceaf23aab717e6c304fde1dc1430fcceb08e4"
+    },
+    {
+      "name": "awe.notebook.attachment",
+      "module": "notebook",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/notebook/attachments/{attachment_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0fee23ac28f58e1da753f426d2c0f60d621d959c7af13cc074001261cca5b472"
+    },
+    {
+      "name": "awe.notebook.create_folder",
+      "module": "notebook",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/notebook/folders",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "a7c89cb2240c25c46f1afb1d66abf1aca6bd5b91f6b1257663026a290a120b63"
+    },
+    {
+      "name": "awe.notebook.create_note",
+      "module": "notebook",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/notebook/notes",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "e489f6adae9c9bf23ab4002bafd43f07a971249777dd3aa5160b0a4257c654c2"
+    },
+    {
+      "name": "awe.notebook.daily",
+      "module": "notebook",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/notebook/daily",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "f83cf6bbee81763269851b26e089e8d1bd5f6bb5820828a12b2b27c97a2bf9f9"
+    },
+    {
+      "name": "awe.notebook.delete_folder",
+      "module": "notebook",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/notebook/folders",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "f33551e1be01fa320df61116ba924ea1a2e0aa62b63fcbabc53bf3bc590682d8"
+    },
+    {
+      "name": "awe.notebook.duplicate_note",
+      "module": "notebook",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/notebook/notes/{note_id}/duplicate",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "97f0252d2c9264e3cf7be03e0c352aed3d6a277cac20354737ccd25d618154e6"
+    },
+    {
+      "name": "awe.notebook.export",
+      "module": "notebook",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/notebook/export",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "c2306aa2105491b331c65238ebc22af0a483370a1921c239e4015c703c6a1b20"
+    },
+    {
+      "name": "awe.notebook.get_json_attachment",
+      "module": "notebook",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/notebook/attachments/{attachment_id}/json",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "d1bc3a62d0307dee300f2666c91af9d98c9b26b5345edd06b6409a7d2fd9a338"
+    },
+    {
+      "name": "awe.notebook.get_note",
+      "module": "notebook",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/notebook/notes/{note_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "aa0b68144386e63d2d2f6b95b1ef6886c7cc2f3a74e2dcc2d3473f43630a1a60"
+    },
+    {
+      "name": "awe.notebook.import_markdown",
+      "module": "notebook",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/notebook/import",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "170cf336a026e14ddedfd23534841624e58a945dd4b39710b4242cd3df99516a"
+    },
+    {
+      "name": "awe.notebook.index",
+      "module": "notebook",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/notebook",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "4a636393ee91c9990ca992d19209b1437b7d7545a3d0cc7ad42986c2afbc6cf5"
+    },
+    {
+      "name": "awe.notebook.move_folder",
+      "module": "notebook",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/notebook/folders",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "3c574ddb91d71cb75e20d79e23d966a7fa01533e99d181c1fa76caf36ff1e063"
+    },
+    {
+      "name": "awe.notebook.restore_note",
+      "module": "notebook",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/notebook/notes/{note_id}/restore",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "64e2e1f6721b17dcb1a08abaeea85aaa0ec5b300e35af23238fce9a0b7ba1298"
+    },
+    {
+      "name": "awe.notebook.restore_version",
+      "module": "notebook",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/notebook/notes/{note_id}/versions/{revision}/restore",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "2002bc65b58c2417e9039152702e76e37ed19c53fc7cd1ce2d11db73ffd41b47"
+    },
+    {
+      "name": "awe.notebook.trash_note",
+      "module": "notebook",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/notebook/notes/{note_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "c46660ab747bbf07181114ea44ddfab657322ba38ea7a8746163a556328f8f6d"
+    },
+    {
+      "name": "awe.notebook.update_json_attachment",
+      "module": "notebook",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/notebook/attachments/{attachment_id}/json",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "35759cbefc29c78cc772414363ff44c1a7e539ba0a78f9b82818bd6609aaa2fd"
+    },
+    {
+      "name": "awe.notebook.update_note",
+      "module": "notebook",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/notebook/notes/{note_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "3e9b5e9eeb16acb0fbaf40d54259805f22c4f638786503a7e904bbf4b8233cb4"
+    },
+    {
+      "name": "awe.notebook.upload_attachment",
+      "module": "notebook",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/notebook/attachments",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "cb0837183ea7facb058c1b702f497fcd3aa1e2e321efb9dc49709c9457b18d42"
+    },
+    {
+      "name": "awe.notebook.version",
+      "module": "notebook",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/notebook/notes/{note_id}/versions/{revision}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "9eabaf2792e63cf411d63481517bd0199e0d78b0ca73fba22cf1d40818661819"
+    },
+    {
+      "name": "awe.notebook.versions",
+      "module": "notebook",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/notebook/notes/{note_id}/versions",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "81b971195269851ab78dec21e3395f854dda771412db867eb58d962fdc336ff5"
+    },
+    {
+      "name": "awe.pocs.create_poc",
+      "module": "pocs",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/pocs",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "c5bee9b285b88af1c108e44e672a9650d65414ecb3aa7a935c9bc3487b2c6c78"
+    },
+    {
+      "name": "awe.projects.create_auth_session",
+      "module": "projects",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/auth-sessions",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "cfc1ad89f6c0830b60186acd1244ae690ba257668fea326acc7d6e82e85cd736"
+    },
+    {
+      "name": "awe.projects.create_project",
+      "module": "projects",
+      "method": "POST",
+      "path": "/api/v1/projects",
+      "permission": "write",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9bb2b7d2e5e179e92f1093144178eb007d5beed01bb0a182010b61b2d3c1754b"
+    },
+    {
+      "name": "awe.projects.delete_auth_session",
+      "module": "projects",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/auth-sessions/{session_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0b0f062f00b5c0a78a2251bc348490f5909c3ad76a379fd65de6c761793ee23e"
+    },
+    {
+      "name": "awe.projects.get_dashboard",
+      "module": "projects",
+      "method": "GET",
+      "path": "/api/v1/dashboard",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.projects.get_project",
+      "module": "projects",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.projects.get_project_notes",
+      "module": "projects",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/notes",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.projects.get_project_scope",
+      "module": "projects",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/scope",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.projects.list_auth_sessions",
+      "module": "projects",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/auth-sessions",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.projects.list_projects",
+      "module": "projects",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.projects.put_project_notes",
+      "module": "projects",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/notes",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "3c24816dc7fefdc96b8ec4af49166b3f7182fa504be8b1468990c7ecdf59e61b"
+    },
+    {
+      "name": "awe.projects.put_project_scope",
+      "module": "projects",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/scope",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "729ba4805db496358f4ebac6417ab3068d7f20d721c0cef3f535dd848550b72e"
+    },
+    {
+      "name": "awe.projects.update_auth_session",
+      "module": "projects",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/auth-sessions/{session_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "ff9ee7af6721ea4a902ac2e0b94ae7ade8c61838c633a94aa073436c3f826f74"
+    },
+    {
+      "name": "awe.projects.update_project",
+      "module": "projects",
+      "method": "PATCH",
+      "path": "/api/v1/projects/{project_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "a9c629f00898ce72c5267622dd8d1dd6816c8ed93cb6ecf414e24c63ee492ffc"
+    },
+    {
+      "name": "awe.proxy.activity",
+      "module": "proxy",
+      "method": "GET",
+      "path": "/api/v1/proxy/activity",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "7667649dfea309cb9de2b016f81c441b09f9e363c651827a0e51d6980fa1e35e"
+    },
+    {
+      "name": "awe.proxy.activity_detail",
+      "module": "proxy",
+      "method": "GET",
+      "path": "/api/v1/proxy/activity/{traffic_id}",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "74ace7323a628ebfa433aa702329428b6ee4696178df3948a24199284ccea02d"
+    },
+    {
+      "name": "awe.proxy.activity_page",
+      "module": "proxy",
+      "method": "GET",
+      "path": "/api/v1/proxy/activity/page",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "6dc18e6b7c2add0ef5619698cb77b723fb4ae4db14af5d69034ac0d84b8fd851"
+    },
+    {
+      "name": "awe.proxy.download_proxy_certificate",
+      "module": "proxy",
+      "method": "GET",
+      "path": "/api/v1/proxy/certificate",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.proxy.logs",
+      "module": "proxy",
+      "method": "GET",
+      "path": "/api/v1/proxy/logs",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "bc821d22ecebfe4c7f4213989bffa301f988efba468bc031575619a7b01f5b7c"
+    },
+    {
+      "name": "awe.proxy.pending",
+      "module": "proxy",
+      "method": "GET",
+      "path": "/api/v1/proxy/pending",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.proxy.proxy_info",
+      "module": "proxy",
+      "method": "GET",
+      "path": "/api/v1/proxy/info",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.proxy.resolve",
+      "module": "proxy",
+      "method": "POST",
+      "path": "/api/v1/proxy/pending/{request_id}",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "3c7ddd6c65d030dcb6595f294e3124f9c3f9de48c6f648ec69a6771ead3112eb"
+    },
+    {
+      "name": "awe.proxy.status",
+      "module": "proxy",
+      "method": "GET",
+      "path": "/api/v1/proxy/status",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.proxy.update_settings",
+      "module": "proxy",
+      "method": "PATCH",
+      "path": "/api/v1/proxy/settings",
+      "permission": "execute",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "45b4aa7150fa1e051c5a0b2d2350ee7ce78c0e54fd84c33401515242577c4254"
+    },
+    {
+      "name": "awe.repeater.send_repeater_request",
+      "module": "repeater",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/repeater/send",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dcc1203901d1ff8ab4b025033527fd0ffe9e4df0aa2a2d424c4640275340ccdf"
+    },
+    {
+      "name": "awe.reports.generate_project_report",
+      "module": "reports",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/reports/generate",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "455cfb0035ded3bef05074e016bcd640c51dac7fb83028c52a644126be35d2ca"
+    },
+    {
+      "name": "awe.results.delete_scan_session",
+      "module": "results",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/sessions/{session_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0b0f062f00b5c0a78a2251bc348490f5909c3ad76a379fd65de6c761793ee23e"
+    },
+    {
+      "name": "awe.results.delete_stored_result",
+      "module": "results",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/results",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "9534da1616deb864013f2b79bb6cecc8c2388479641a36681988fb41dc0da40c"
+    },
+    {
+      "name": "awe.results.import_subdomains",
+      "module": "results",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/results/import-subdomains",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "bfb0a4d067f7cc163d1452e994de7687751d7728471b040c3242037e9be2f284"
+    },
+    {
+      "name": "awe.results.list_project_results",
+      "module": "results",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/results",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "1812a8b374525dcc5e5175dd4ff93cc386af20202d66405cfe065af134781340"
+    },
+    {
+      "name": "awe.results.list_scan_sessions",
+      "module": "results",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/sessions",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "995b8345c35831e5d94aebb90ba9930371e6d5041b0d579b91803483ad98e33e"
+    },
+    {
+      "name": "awe.results.list_session_results",
+      "module": "results",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/sessions/{session_id}/results",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "c7bc6d745cddd80d1e892793821ac1f3675ff99f11069d82489cf0736add77e0"
+    },
+    {
+      "name": "awe.results.list_session_tool_runs",
+      "module": "results",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/sessions/{session_id}/tool-runs",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0b0f062f00b5c0a78a2251bc348490f5909c3ad76a379fd65de6c761793ee23e"
+    },
+    {
+      "name": "awe.results.set_result_reviewed",
+      "module": "results",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/results/reviewed",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "9534da1616deb864013f2b79bb6cecc8c2388479641a36681988fb41dc0da40c"
+    },
+    {
+      "name": "awe.routing.change_routing",
+      "module": "routing",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/routing",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "4c1b2dcdfd204fd825a491aef7acd35c12d5f7fd1e1aeb885fbfa0e19f566ebf"
+    },
+    {
+      "name": "awe.routing.forget_tab_routing",
+      "module": "routing",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/routing",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "d3fe7bd455c4c4c8aa8c318611190c875b607e820ab961e900897cb0e8820bc8"
+    },
+    {
+      "name": "awe.routing.read_routing",
+      "module": "routing",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/routing",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "141514830f9103a9c45ed21dcb19902d77dc9bc89fa74c9fa0272a82fba58475"
+    },
+    {
+      "name": "awe.routing.routing_preferences",
+      "module": "routing",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/routing/preferences",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.runs.artifacts",
+      "module": "runs",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}/artifacts",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "8ecc91fd318a61834be531c73f4015a414d0155bfaf7732b1b05c0912b3e20ca"
+    },
+    {
+      "name": "awe.runs.download_artifact",
+      "module": "runs",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}/artifacts/{artifact_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0d77bf79787f4f3766329a299d7358aa7254149ed1292ac069724759134ac8b2"
+    },
+    {
+      "name": "awe.runs.download_evidence_snapshot",
+      "module": "runs",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/evidence/{evidence_id}/file",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "33575b6ee9b1dca80a5720c0da3d4544ec5519b70edba4726825332ee94c954a"
+    },
+    {
+      "name": "awe.runs.events",
+      "module": "runs",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}/events",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "23aebf7a34f244432f3e0b72822cea59addf5dbe1b716e27994414a6e0b455bd"
+    },
+    {
+      "name": "awe.runs.get_run",
+      "module": "runs",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "8ecc91fd318a61834be531c73f4015a414d0155bfaf7732b1b05c0912b3e20ca"
+    },
+    {
+      "name": "awe.runs.list_runs",
+      "module": "runs",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/runs",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.runs.promote_evidence",
+      "module": "runs",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}/evidence",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "7366e1d84a765ad6d98f3c4ca73a5976a11b375ca9dbb1f2fa6d33180a48715d"
+    },
+    {
+      "name": "awe.runs.refresh_artifacts",
+      "module": "runs",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}/artifacts/refresh",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "8ecc91fd318a61834be531c73f4015a414d0155bfaf7732b1b05c0912b3e20ca"
+    },
+    {
+      "name": "awe.runs.stream_events",
+      "module": "runs",
+      "method": "WEBSOCKET",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}/events/stream",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "012353e3d6785ac4ecdbc773a9160a66346fc1aa18cc3c6eda6c9007582884f2"
+    },
+    {
+      "name": "awe.runs.transcript",
+      "module": "runs",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/runs/{run_id}/transcript",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "8ecc91fd318a61834be531c73f4015a414d0155bfaf7732b1b05c0912b3e20ca"
+    },
+    {
+      "name": "awe.sessions.attach",
+      "module": "sessions",
+      "method": "WEBSOCKET",
+      "path": "/api/v1/projects/{project_id}/sessions/interactive/{sid}/stream",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "2a7a3626d8b8f43b271d42bfac5c9995ae7bb60dd67fbeb07ff6494f1716dde3"
+    },
+    {
+      "name": "awe.sessions.create_session",
+      "module": "sessions",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/sessions/interactive",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "43189744bca1e1a7c598623b458247566f240be28aad48f8e3d617361f6a020f"
+    },
+    {
+      "name": "awe.sessions.get_session",
+      "module": "sessions",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/sessions/interactive/{sid}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "1b64a5cdebc24406fca249ea45d15c6833aa44fc2cd9e68ae626db3d65b4a80c"
+    },
+    {
+      "name": "awe.sessions.list_sessions",
+      "module": "sessions",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/sessions/interactive",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.sessions.terminate_session",
+      "module": "sessions",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/sessions/interactive/{sid}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "1b64a5cdebc24406fca249ea45d15c6833aa44fc2cd9e68ae626db3d65b4a80c"
+    },
+    {
+      "name": "awe.settings.read_project_settings",
+      "module": "settings",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/settings",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.settings.write_project_settings",
+      "module": "settings",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/settings",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "1e662058a3d54fd86fe4b020a591888856ee79881fd108f91868ff78a7a2a9fd"
+    },
+    {
+      "name": "awe.system.clear_all_proxy_traffic",
+      "module": "system",
+      "method": "DELETE",
+      "path": "/api/v1/database/traffic",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.system.database_overview",
+      "module": "system",
+      "method": "GET",
+      "path": "/api/v1/database/overview",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.system.health",
+      "module": "system",
+      "method": "GET",
+      "path": "/api/v1/health",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.terminal.create_terminal_profile",
+      "module": "terminal",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/terminal/profiles",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "eb5a01994d49dd24a1e1c5b881f5104a3bd8a13f39f89dd65ff1774e217b6ec0"
+    },
+    {
+      "name": "awe.terminal.create_terminal_session",
+      "module": "terminal",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/terminal/sessions",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "6fb072ed13a74040827e66a2fc1525bdcd76905f54ac85691fc1ad9e013c57db"
+    },
+    {
+      "name": "awe.terminal.delete_terminal_profile",
+      "module": "terminal",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/terminal/profiles/{profile_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "ce61eebb4e4a9553e300f6a5d5fe57047604323ee5c13c6797648fc204027ffd"
+    },
+    {
+      "name": "awe.terminal.list_terminal_profiles",
+      "module": "terminal",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/terminal/profiles",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.terminal.terminal_stream",
+      "module": "terminal",
+      "method": "WEBSOCKET",
+      "path": "/api/v1/projects/{project_id}/terminal/sessions/{session_id}/stream",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "63f8ebd8172c5f53a88b699f747f4b5827b3aee3276139947f25451721f2a2a2"
+    },
+    {
+      "name": "awe.terminal.update_terminal_profile",
+      "module": "terminal",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/terminal/profiles/{profile_id}",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "e46839f5244f18798bd3416ba6f57a74b4bdd8ade426f177620a2190914f7f81"
+    },
+    {
+      "name": "awe.testing-flow.get_methodology_detail",
+      "module": "testing-flow",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/methodology/{vuln_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "b36d4c7d88a4e920a9dc9cc83e52c9718ddd7d963b9ee1e9dfc16f099c704fb0"
+    },
+    {
+      "name": "awe.testing-flow.list_methodology",
+      "module": "testing-flow",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/methodology",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.testing-flow.update_methodology_status",
+      "module": "testing-flow",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/methodology/{vuln_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "3694b6337924b1b0fe680389bdb91d22c71291bb4f9e8894078c614b87cb220d"
+    },
+    {
+      "name": "awe.traffic.create_traffic_evidence",
+      "module": "traffic",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/traffic/{traffic_id}/evidence",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "792f9a6d6f44ab1b55f4d62514e6520175e3b38e27769859d2037c3eed91c365"
+    },
+    {
+      "name": "awe.traffic.delete_traffic",
+      "module": "traffic",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/traffic/{traffic_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "792f9a6d6f44ab1b55f4d62514e6520175e3b38e27769859d2037c3eed91c365"
+    },
+    {
+      "name": "awe.traffic.delete_traffic_subtree",
+      "module": "traffic",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/traffic",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "f9a759aea314ad71cc2c1308c79990691b2680792ea3152c1d869d0bdce59509"
+    },
+    {
+      "name": "awe.traffic.get_traffic",
+      "module": "traffic",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/traffic/{traffic_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "792f9a6d6f44ab1b55f4d62514e6520175e3b38e27769859d2037c3eed91c365"
+    },
+    {
+      "name": "awe.traffic.list_traffic",
+      "module": "traffic",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/traffic",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "482953dbe122fdd2e9f47b1e002d7bd8603193edf6099a25ea3ac6b9c829ed2b"
+    },
+    {
+      "name": "awe.traffic.sync_traffic_results",
+      "module": "traffic",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/traffic/sync-results",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.transforms.cancel_graph_transform",
+      "module": "transforms",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/transforms/{job_id}/cancel",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "7d130003d359ef7038dd29cf14c98923f5550fe6f6dbf7cc74b0b975f31949e1"
+    },
+    {
+      "name": "awe.transforms.delete_transform_definition",
+      "module": "transforms",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/transform-definitions/{transform_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "338da9730b4d296c620a6f881157fa6b0963e0509ab67a776d56efc9f7f088af"
+    },
+    {
+      "name": "awe.transforms.get_graph_transform",
+      "module": "transforms",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/transforms/{job_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "7d130003d359ef7038dd29cf14c98923f5550fe6f6dbf7cc74b0b975f31949e1"
+    },
+    {
+      "name": "awe.transforms.get_transform_preflight",
+      "module": "transforms",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/transform-preflight",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "c9c43c6b355403b05f8983d8faec09033f8fec267ec67fbc1123bdd04cc34e47"
+    },
+    {
+      "name": "awe.transforms.list_graph_transform_jobs",
+      "module": "transforms",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/transforms/jobs",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.transforms.list_graph_transforms",
+      "module": "transforms",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/transforms",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.transforms.resume_graph_transform",
+      "module": "transforms",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/transforms/{job_id}/resume",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "e15bfd0f12016357caa8b6e3e27765c903b4bf7925588cdf59eb34648a1dfde6"
+    },
+    {
+      "name": "awe.transforms.save_transform_definition",
+      "module": "transforms",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/transform-definitions",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "5d7d6aa15ed070c2d7c892584489042edfaf500f2308750085a80eeb937c7cee"
+    },
+    {
+      "name": "awe.transforms.start_graph_transform",
+      "module": "transforms",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/transforms",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "f9d28fc883a6a34349dd60e13cfd21ed34f5d8d772f79e09681045fd76fd1e83"
+    },
+    {
+      "name": "awe.vault.create_vault_category",
+      "module": "vault",
+      "method": "POST",
+      "path": "/api/v1/vault/categories",
+      "permission": "write",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9dfa4eb967b244375bd478d636ed6b98e999e3ed9f55aac1325505b972fa6384"
+    },
+    {
+      "name": "awe.vault.create_vault_item",
+      "module": "vault",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/vault",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "a9113c3e5137d89551377c64bbd0d33ed6b6c622a4f611ce12140e72949f5f3f"
+    },
+    {
+      "name": "awe.vault.create_vault_item_record",
+      "module": "vault",
+      "method": "POST",
+      "path": "/api/v1/vault/categories/{category_id}/items",
+      "permission": "write",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "ac4862f3244ad4e2589c527a21f2839c1cd7e6ad00c879bf4d524490650810cd"
+    },
+    {
+      "name": "awe.vault.delete_vault_category",
+      "module": "vault",
+      "method": "DELETE",
+      "path": "/api/v1/vault/categories/{category_id}",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "4b2057dceda13d528c7ca0f3aa527bac872feca03c3080c08f93afb8df4cc7c4"
+    },
+    {
+      "name": "awe.vault.delete_vault_item",
+      "module": "vault",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/vault/{item_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "f99f8f9f551c0b44ae30ab6fbb93867cedb08aa8c209873917afa85c9d2a3dfb"
+    },
+    {
+      "name": "awe.vault.delete_vault_item_record",
+      "module": "vault",
+      "method": "DELETE",
+      "path": "/api/v1/vault/items/{item_id}",
+      "permission": "admin",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "70cbdaa2fd281c0b64fc39e125c20508d8dbc01f7d46b025ac9253d20505161f"
+    },
+    {
+      "name": "awe.vault.download_vault_file",
+      "module": "vault",
+      "method": "GET",
+      "path": "/api/v1/vault/items/{item_id}/file",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "70cbdaa2fd281c0b64fc39e125c20508d8dbc01f7d46b025ac9253d20505161f"
+    },
+    {
+      "name": "awe.vault.list_vault",
+      "module": "vault",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/vault",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.vault.list_vault_categories",
+      "module": "vault",
+      "method": "GET",
+      "path": "/api/v1/vault/categories",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "9284f72895b68d5da186e57484e6016aaea4ebb94234017590759919bde51cc4"
+    },
+    {
+      "name": "awe.vault.list_vault_items",
+      "module": "vault",
+      "method": "GET",
+      "path": "/api/v1/vault/categories/{category_id}/items",
+      "permission": "read",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "4b2057dceda13d528c7ca0f3aa527bac872feca03c3080c08f93afb8df4cc7c4"
+    },
+    {
+      "name": "awe.vault.update_vault_category",
+      "module": "vault",
+      "method": "PATCH",
+      "path": "/api/v1/vault/categories/{category_id}",
+      "permission": "write",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "bd052725f87324dd22288aab9d12d8e25659eaad12d6dfdf130c822b6f1478d2"
+    },
+    {
+      "name": "awe.vault.update_vault_item_record",
+      "module": "vault",
+      "method": "PATCH",
+      "path": "/api/v1/vault/items/{item_id}",
+      "permission": "write",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "a3c024d5725620836390dd727d80ff1482d3147a4440b660f755ee57dbd27093"
+    },
+    {
+      "name": "awe.vault.upload_vault_file",
+      "module": "vault",
+      "method": "POST",
+      "path": "/api/v1/vault/categories/{category_id}/files",
+      "permission": "write",
+      "global_only": true,
+      "stateless": false,
+      "schema_sha256": "72b6174a138acf140baa9c3f8595e0109247893f2951c6d26cfe598775299f97"
+    },
+    {
+      "name": "awe.websockets.list_websocket_connections",
+      "module": "websockets",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/websockets",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "77525cb6c562469f95e3865a3069f539fa8523c9281e13239bf972c0984f7bc9"
+    },
+    {
+      "name": "awe.websockets.list_websocket_frames",
+      "module": "websockets",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/websockets/{connection_id}/frames",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "80de7d7685346ed7952e4e6368a35e57eec6331dc5f1f7e2317532fc7de76622"
+    },
+    {
+      "name": "awe.websockets.live_websocket",
+      "module": "websockets",
+      "method": "WEBSOCKET",
+      "path": "/api/v1/projects/{project_id}/websockets/live",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "15c558551afe6f3e724d7438574acf2245d1c3948b96d52f6f62b7c66c1a11ea"
+    },
+    {
+      "name": "awe.websockets.send_websocket_message",
+      "module": "websockets",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/websockets/send",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "4da8a36d76c951044215292a58bdfd2fb572196e11dfebe969ee27b21cecfb4a"
+    }
+  ]
+}

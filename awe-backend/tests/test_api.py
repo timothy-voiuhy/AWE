@@ -102,11 +102,13 @@ class FakeRepositoryFactory:
 class FakeWebSocketCollection:
     def __init__(self, rows): self.rows = rows
     def find(self, _): return FakeTrafficCursor(self.rows)
+    def find_one(self, query): return next((row for row in self.rows if row['_id'] == query['_id']), None)
 
 
 class FakeWebSocketDatabase:
-    ws_connections = FakeWebSocketCollection([{"_id": ObjectId(), "host": "example.com", "path": "/socket", "opened_at": "2026-01-01", "closed_at": None, "frame_count": 1}])
-    ws_frames = FakeWebSocketCollection([{"_id": ObjectId(), "conn_id": "connection-1", "direction": "client_to_server", "opcode_name": "text", "payload_text": "hello", "payload_len": 5, "timestamp": "2026-01-01"}])
+    connection_id = ObjectId()
+    ws_connections = FakeWebSocketCollection([{"_id": connection_id, "host": "example.com", "path": "/socket", "opened_at": "2026-01-01", "closed_at": None, "frame_count": 1}])
+    ws_frames = FakeWebSocketCollection([{"_id": ObjectId(), "conn_id": str(connection_id), "direction": "client_to_server", "opcode_name": "text", "payload_text": "hello", "payload_len": 5, "timestamp": "2026-01-01"}])
 
 
 class FakeReplayService:
@@ -236,7 +238,7 @@ def test_health_and_project_endpoints(tmp_path: Path, monkeypatch):
         sockets = client.get(f"/api/v1/projects/{project['id']}/websockets")
         assert sockets.status_code == 200
         assert sockets.json()[0]["host"] == "example.com"
-        frames = client.get(f"/api/v1/projects/{project['id']}/websockets/connection-1/frames")
+        frames = client.get(f"/api/v1/projects/{project['id']}/websockets/{sockets.json()[0]['id']}/frames")
         assert frames.json()[0]["payload_text"] == "hello"
         sent = client.post(f"/api/v1/projects/{project['id']}/websockets/send", json={"url":"wss://example.com/socket","message":"hello"})
         assert sent.json() == {"reply":"echo:hello"}

@@ -58,6 +58,7 @@ class Runtime {
     }
     this.env = { ...process.env, ...(dockerHost ? { DOCKER_HOST: dockerHost } : {}), PYTHONPATH: [path.join(resource, 'awe-backend'), path.join(resource, 'src')].join(path.delimiter),
       PYTHONUNBUFFERED: '1', AWE_VAULT_DIR: process.env.AWE_DESKTOP_VAULT_DIR || path.join(this.data, 'vault'), AWE_RUNTIME_DIR: this.data, AWE_DESKTOP_TOKEN: this.token,
+      AWE_MCP_STORE_PATH: process.env.AWE_MCP_STORE_PATH || path.join(this.data, 'mcp', 'access.sqlite3'),
       AWE_WORKSPACE_DIR: process.env.AWE_DESKTOP_WORKSPACE || path.dirname(this.data),
       AWE_DOCKER_WORKSPACE_DIR: process.env.AWE_DESKTOP_DOCKER_WORKSPACE || process.env.AWE_DESKTOP_WORKSPACE || path.dirname(this.data),
       AWE_AUTH_FILE: process.env.AWE_DESKTOP_AUTH_FILE || path.join(this.data, 'account.json'), AWE_SECRET_KEY: config.secret,
@@ -102,6 +103,7 @@ class Runtime {
   }
   async stop() {
     this.stopping = true
+    await this.browserAgent?.stop()
     await Promise.all(this.children.map(child => new Promise(resolve => {
       if (child.exitCode !== null) return resolve()
       child.once('exit', resolve)

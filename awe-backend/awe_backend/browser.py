@@ -48,10 +48,9 @@ class BrowserUnavailable(RuntimeError):
 class BrowserSessionManager:
     """Manage visible Chromium sessions whose display is exposed over VNC.
 
-    The browser is intentionally not driven through a DOM automation library.
-    Chromium paints into an Xvfb display, x11vnc serves that display, and the
-    API's authenticated WebSocket endpoint bridges the VNC bytes to noVNC in
-    the frontend.
+    Chromium paints into an Xvfb display; x11vnc and the authenticated
+    WebSocket expose it to noVNC. The separate BrowserAgent can attach to
+    the same process through a private loopback debugging endpoint.
     """
 
     def __init__(self) -> None:
@@ -277,6 +276,8 @@ class BrowserSessionManager:
                     "--window-position=0,0",
                     f"--window-size={width},{height}",
                     f"--user-data-dir={runtime_dir / 'profile'}",
+                    "--remote-debugging-address=127.0.0.1",
+                    "--remote-debugging-port=0",
                 ]
                 if proxy_enabled:
                     from .browser_proxy import BrowserProxy

@@ -4,6 +4,10 @@ Per-project Tor testing mode is documented in [Tor traffic routing](../awe-front
 
 The web API and application-service boundary for AWE.
 
+Agent integrations, browser automation, the **MCP & agents** control page,
+portable skills, and the long-term extension/deployment contract are documented
+in [AWE MCP ecosystem](MCP.md).
+
 ## Source layout
 
 `awe_backend/api.py` composes the feature routers in `awe_backend/routes/`.

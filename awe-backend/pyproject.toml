@@ -28,7 +28,13 @@ dependencies = [
   "beautifulsoup4>=4.12,<5",
   "defusedxml>=0.7,<1",
   "psutil>=6,<8",
+  "mcp>=2.3,<3",
+  "jsonschema>=4.23,<5",
+  "PyJWT[crypto]>=2.10,<3",
 ]
+
+[project.scripts]
+awe-mcp = "awe_backend.mcp.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -43,6 +49,8 @@ include = ["awe_backend*"]
 
 [tool.setuptools.package-data]
 "awe_backend.crawler" = ["*.js"]
+"awe_backend.mcp" = ["skills/*/SKILL.md", "skills/*/references/*.md"]
+"awe_backend" = ["browser_agent_dom.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
