@@ -45,7 +45,12 @@ function ProjectSiteMap({ projectId }: { projectId: string }) {
   const [hideStatic, setHideStatic] = useStoredState(key('hide-static'), true)
   const [filtersOpen, setFiltersOpen] = useStoredState(key('filters'), false)
   const [detailTab, setDetailTab] = useStoredState<'request' | 'response' | 'render'>(key('detail-tab'), 'request', value => ['request', 'response', 'render'].includes(String(value)))
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<{ message: string } | null>(null)
+  useEffect(() => {
+    if (!notice) return
+    const timeout = window.setTimeout(() => setNotice(null), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [notice])
   const treeRef = useRef<HTMLElement>(null), revealRow = useRef('')
   const requestedId = searchParams.get('request') || ''
   const selectedId = requestedId || rememberedRequest
@@ -60,19 +65,19 @@ function ProjectSiteMap({ projectId }: { projectId: string }) {
     setSearchParams(previous => { const next = new URLSearchParams(previous); if (id) next.set('request', id); else next.delete('request'); return next }, { replace: true, state: null })
   }
   const sync = useMutation({ mutationFn: () => api.syncTrafficResults(projectId), onSuccess: data => {
-    setNotice(`Synced ${Object.values(data.written_by_category).reduce((a, b) => a + b, 0)} new results.`)
+    setNotice({ message: `Synced ${Object.values(data.written_by_category).reduce((a, b) => a + b, 0)} new results.` })
     void qc.invalidateQueries({ queryKey: ['projects', projectId, 'results'] })
   } })
   const removeOne = useMutation({ mutationFn: (id: string) => api.deleteTraffic(projectId, id), onSuccess: () => { selectRequest(''); void traffic.refetch() } })
   const removeTree = useMutation({ mutationFn: (input: { host: string; path: string }) => api.deleteTrafficSubtree(projectId, input.host, input.path), onSuccess: () => { selectRequest(''); void traffic.refetch() } })
   const saveEvidence = useMutation({ mutationFn: (id: string) => api.createTrafficEvidence(projectId, id), onSuccess: item => {
-    setNotice(`Saved evidence ${item.title}.`)
+    setNotice({ message: `Saved evidence ${item.title}.` })
     void qc.invalidateQueries({ queryKey: ['projects', projectId, 'evidence'] })
   } })
   const scopeChange = useMutation({ mutationFn: (input: { host: string; path: string; included: boolean }) => {
     const value = input.path ? `https://${input.host}/${input.path.replace(/^\//, '')}` : input.host
     return api.updateScope(projectId, { ...scope.data!, entries: [...scope.data!.entries, { value, entry_type: input.path ? 'url' : 'domain', in_scope: input.included }] })
-  }, onSuccess: (_, input) => { setNotice(`${input.path || input.host} marked ${input.included ? 'in' : 'out of'} scope.`); void scope.refetch() } })
+  }, onSuccess: (_, input) => { setNotice({ message: `${input.path || input.host} marked ${input.included ? 'in' : 'out of'} scope.` }); void scope.refetch() } })
   function changeScope(host: string, path: string, included: boolean) {
     if (!scope.data) return
     const value = path ? `https://${host}/${path.replace(/^\//, '')}` : host
@@ -133,7 +138,7 @@ function ProjectSiteMap({ projectId }: { projectId: string }) {
       <button className={scopeOnly ? 'toggle-active' : ''} onClick={() => setScopeOnly(value => !value)}>Scope: {scopeOnly ? 'ON' : 'OFF'}</button>
       <OptionsMenu label="Site map options"><button onClick={() => setFiltersOpen(value => !value)}>{filtersOpen ? 'Hide filters' : 'Show filters'}</button><button onClick={() => void Promise.all([traffic.refetch(), scope.refetch(), project.refetch()])}>Refresh</button><button onClick={() => sync.mutate()} disabled={sync.isPending}>{sync.isPending ? 'Syncing…' : 'Sync to Results'}</button></OptionsMenu>
     </section>
-    {notice && <p className="success">{notice}</p>}
+    {notice && <p className="success" role="status">{notice.message}</p>}
     {traffic.isError && <p className="error">Could not load the sitemap: {traffic.error.message}</p>}
     {error && <p className="error">{error.message}</p>}
     {filtersOpen && <section className="panel sitemap-filters"><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search hosts, paths, or headers…" /><select aria-label="Filter sitemap method" value={method} onChange={event => setMethod(event.target.value)}><option value="">All methods</option>{['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].map(value => <option key={value}>{value}</option>)}</select><label><input type="checkbox" checked={hideStatic} onChange={event => setHideStatic(event.target.checked)} /> Hide static assets</label><button onClick={() => { setQuery(''); setMethod(''); setHideStatic(true) }}>Reset</button></section>}

@@ -31,6 +31,34 @@ async function expectOpen(summary: Locator, open: boolean) {
   await expect(summary.locator('..')).toHaveJSProperty('open', open)
 }
 
+test('sitemap scope notices time out and repeated actions restart the countdown', async ({ page }) => {
+  await fixtures(page)
+  await page.goto('/projects/alpha/sitemap')
+  await host(page).hover()
+  const markInScope = host(page).getByRole('button', { name: '+Scope', exact: true })
+  await expect(markInScope).toBeVisible()
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  const notice = page.locator('.sitemap-page').getByRole('status')
+  async function mark() {
+    await host(page).hover()
+    const updated = page.waitForResponse(response => response.url().endsWith('/scope') && response.request().method() === 'PUT')
+    const refreshed = page.waitForResponse(response => response.url().endsWith('/scope') && response.request().method() === 'GET')
+    await markInScope.click()
+    await updated
+    await refreshed
+    await expect(notice).toHaveText('example.test marked in scope.')
+  }
+  await mark()
+  await page.clock.fastForward(3000)
+  await expect(notice).toBeVisible()
+  await mark()
+  await page.clock.fastForward(3000)
+  await expect(notice).toBeVisible()
+  await page.clock.fastForward(2000)
+  await expect(notice).toHaveCount(0)
+})
+
 test('sitemap starts collapsed and remembers branch choices across navigation, polling, restarts, and projects', async ({ page, browser }) => {
   await fixtures(page)
   await page.goto('/projects/alpha/sitemap')
