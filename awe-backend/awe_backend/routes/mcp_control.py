@@ -22,7 +22,7 @@ def owner(request):
 @router.get('')
 def overview(request: Request):
     value = integration(request)
-    return {'available':value.settings.mcp_enabled,'configuration':value.configuration().model_dump(),'enabled':value.settings.mcp_enabled and value.configuration().enabled,'endpoint':value.settings.api_prefix+'/mcp',
+    return {'available':value.settings.mcp_enabled,'configuration':value.configuration().model_dump(),'enabled':value.settings.mcp_enabled and value.configuration().enabled,'endpoint':getattr(request.app.state,'mcp_endpoint',value.settings.api_prefix+'/mcp'),
             'authentication':'provisioned-bearer','catalog':value.catalog.manifest(),
             'limits':{'request_bytes':value.settings.mcp_max_request_bytes,'inline_result_bytes':value.settings.mcp_inline_result_bytes,
                       'result_bytes':value.settings.mcp_max_result_bytes,'call_timeout_seconds':value.settings.mcp_call_timeout_seconds,

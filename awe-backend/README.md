@@ -26,7 +26,7 @@ Route modules import shared helpers directly and do not import the API composer.
 
 `run.sh` creates an isolated `.venv` when necessary, installs the backend only
 when `pyproject.toml` changed or required imports are missing, and starts the
-API on `127.0.0.1:8001`. It also checks MongoDB and, for the default local URI,
+API and MCP on `127.0.0.1:33153`. It also checks MongoDB and, for the default local URI,
 starts a persistent `awe-mongo-local` Docker container when necessary. Override
 its defaults with `AWE_BACKEND_HOST`,
 `AWE_BACKEND_PORT`, or `AWE_BACKEND_VENV`. Additional arguments are forwarded
@@ -45,11 +45,13 @@ python -m venv .venv
 .venv/bin/pip install -e '.[dev]'
 AWE_SECRET_KEY='a-long-random-secret' \
 AWE_WORKSPACE_DIR=/path/to/projects \
-.venv/bin/uvicorn awe_backend.main:app --reload --port 8001
+.venv/bin/uvicorn awe_backend.main:app --reload --port 33153
 ```
 
-For local development the backend uses port `8001`, leaving port `8000` for
-the frontend. OpenAPI is available at `http://localhost:8001/api/v1/docs`.
+For local development the backend uses fixed port `33153`; the frontend uses
+port `4000`. OpenAPI is available at `http://localhost:33153/api/v1/docs`, and
+MCP at `http://127.0.0.1:33153/api/v1/mcp`. Desktop uses the same default port;
+set `AWE_DESKTOP_PORT` to explicitly choose a different fixed desktop port.
 
 Authentication is enabled by default. Set `AWE_SECURE_COOKIES=true` whenever
 the backend is served over HTTPS. `AWE_AUTH_ENABLED=false` is intended only for

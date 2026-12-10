@@ -23,6 +23,15 @@ to override it. No packaging command runs during development. The window has no 
 menu bar. Press **F11** to toggle fullscreen and **F12** to toggle developer
 tools for the focused AWE view or browser tab.
 
+The backend and MCP endpoint use the stable loopback port **33153** in both
+development and packaged desktop: `http://127.0.0.1:33153/api/v1/mcp`.
+Agent configurations keep working across restarts. Development's frontend
+port can vary; **MCP & agents** advertises the fixed backend address directly.
+If the port is occupied, startup shows an error and does not pick another
+port. Close the application using it, or explicitly choose another fixed
+port with `AWE_DESKTOP_PORT` and update your agent configurations. Separate
+desktop instances need distinct configured ports.
+
 First launch asks for a workspace. Choose an existing workspace directory or an
 empty folder on the desired drive. Its `.awe-desktop` directory contains runtime
 configuration, account state, browser profiles, tab metadata, logs, and default
@@ -142,6 +151,7 @@ npm test --prefix awe-desktop
 npm run build --prefix awe-frontend
 PYTHONPATH=awe-backend:src awe-backend/.venv/bin/python -m pytest awe-backend/tests/test_browser_proxy.py
 node awe-desktop/tests/development-smoke.cjs
+npm run test:mcp-port --prefix awe-desktop
 npm run test:extensions --prefix awe-desktop
 npm run test:extension-projects --prefix awe-desktop
 # Also download and exercise the official Wappalyzer store package:
@@ -154,6 +164,12 @@ The smoke test uses an isolated temporary workspace and a local page fixture,
 opens the actual Electron app, exercises project setup and native browser tabs,
 and removes only the MongoDB container/volume it created. A desktop display is
 required. It does not package the application.
+
+The MCP port smoke test starts isolated real desktop sidecars twice, checks
+that a saved MCP credential still works at the same address after restart,
+and verifies the launcher's error for an occupied port. Docker is required;
+it needs no display. Use `AWE_DESKTOP_PORT` to choose a fixed test port when
+another AWE instance is running.
 
 The extension smoke test uses a separate temporary workspace and local website
 with the real desktop UI. It does not require Docker or a backend. Build the

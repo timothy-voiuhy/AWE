@@ -146,7 +146,7 @@ async def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description='AWE MCP stdio bridge and agent skill installer')
-    parser.add_argument('--url',default=os.environ.get('AWE_MCP_URL','http://127.0.0.1:8001/api/v1/mcp'))
+    parser.add_argument('--url',default=os.environ.get('AWE_MCP_URL','http://127.0.0.1:33153/api/v1/mcp'))
     parser.add_argument('--token-file')
     parser.add_argument('--allow-insecure-http',action='store_true')
     commands = parser.add_subparsers(dest='command',required=True)

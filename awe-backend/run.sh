@@ -7,7 +7,7 @@ PYTHON_BIN="${VENV_DIR}/bin/python"
 PIP_BIN="${VENV_DIR}/bin/pip"
 STAMP_FILE="${VENV_DIR}/.awe-dependencies.sha256"
 HOST="${AWE_BACKEND_HOST:-127.0.0.1}"
-PORT="${AWE_BACKEND_PORT:-8001}"
+PORT="${AWE_BACKEND_PORT:-33153}"
 RELOAD="${AWE_BACKEND_RELOAD:-1}"
 
 create_venv() {

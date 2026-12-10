@@ -25,7 +25,7 @@ export default defineConfig({
     port: 4000,
     strictPort: true,
     proxy: {
-      '/api': { target: process.env.AWE_DESKTOP_BACKEND || 'http://127.0.0.1:8001', ws: true },
+      '/api': { target: process.env.AWE_DESKTOP_BACKEND || 'http://127.0.0.1:33153', ws: true },
     },
   },
 })

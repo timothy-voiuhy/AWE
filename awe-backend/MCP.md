@@ -44,7 +44,7 @@ shown by the control page. For example, Codex's `config.toml` entry is:
 
 ```toml
 [mcp_servers.awe]
-url = "http://127.0.0.1:8001/api/v1/mcp"
+url = "http://127.0.0.1:33153/api/v1/mcp"
 bearer_token_env_var = "AWE_MCP_TOKEN"
 ```
 
@@ -55,15 +55,28 @@ Claude Code's `.mcp.json` equivalent is:
   "mcpServers": {
     "awe": {
       "type": "http",
-      "url": "http://127.0.0.1:8001/api/v1/mcp",
+      "url": "http://127.0.0.1:33153/api/v1/mcp",
       "headers": { "Authorization": "Bearer ${AWE_MCP_TOKEN}" }
     }
   }
 }
 ```
 
-Use your actual URL. A desktop development instance can have an ephemeral
-port; the control page displays the current endpoint. Remote deployments
+Desktop and local source development use the fixed backend port **33153**;
+desktop binds only to `127.0.0.1`. The desktop control page advertises that
+backend address directly, even when its development UI runs on a different
+port. Saved agent configurations therefore survive AWE restarts.
+
+If the port is occupied, desktop startup reports an error instead of choosing
+another port. Close the application holding it, or explicitly set
+`AWE_DESKTOP_PORT` to another fixed port before launching desktop. For the
+standalone `run.sh` launcher, use `AWE_BACKEND_PORT` and update the frontend
+proxy target through `AWE_DESKTOP_BACKEND`. Update agent configurations after
+an intentional port change. The `awe-mcp` CLI defaults to the address above;
+`--url` or `AWE_MCP_URL` can select a different deployment.
+
+Use the actual URL displayed by the control page for hosted deployments,
+whose external address is controlled by the reverse proxy. Remote deployments
 should terminate HTTPS at a trusted reverse proxy and configure explicit host
 and browser-origin allowlists. CLI/IDE clients usually send no Origin header.
 Persisted browser origins also govern MCP CORS preflight responses.
@@ -72,7 +85,7 @@ For clients requiring stdio, install the backend package and run:
 
 ```sh
 /absolute/path/to/awe-backend/.venv/bin/awe-mcp \
-  --url http://127.0.0.1:8001/api/v1/mcp stdio
+  --url http://127.0.0.1:33153/api/v1/mcp stdio
 ```
 
 Provide the secret through `AWE_MCP_TOKEN`, or `--token-file` pointing to a

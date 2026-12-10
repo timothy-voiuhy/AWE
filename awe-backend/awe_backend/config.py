@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     auth_file: Path = Field(default=Path.home() / ".config" / "awe" / "auth.json")
     session_ttl_seconds: int = 43200
     secure_cookies: bool = False
+    desktop_port: int = Field(default=33153, ge=1024, le=65535)
     mcp_enabled: bool = True
     mcp_store_path: Path | None = None
     mcp_allowed_hosts: list[str] = ["localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*", "[::1]", "[::1]:*"]

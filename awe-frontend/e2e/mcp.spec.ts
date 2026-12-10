@@ -14,7 +14,7 @@ test('MCP controls persist state, configure the server, issue scoped credentials
     if (path === '/auth/setup-status') return json({ configured: true })
     if (path === '/auth/session') return json({ username: 'fixture' })
     if (path === '/projects') return json(projects)
-    if (path === '/integrations/mcp') return json({ available: true, enabled: configuration.enabled, configuration, endpoint: '/api/v1/mcp', catalog: { catalog_version: '1.0', modules } })
+    if (path === '/integrations/mcp') return json({ available: true, enabled: configuration.enabled, configuration, endpoint: 'http://127.0.0.1:33153/api/v1/mcp', catalog: { catalog_version: '1.0', modules } })
     if (path === '/integrations/mcp/configuration') { configuration = request.postDataJSON(); return json(configuration) }
     if (path === '/integrations/mcp/tokens' && request.method() === 'POST') { policy = request.postDataJSON(); return json({ id: 'credential-one', token: 'awe_mcp_fixture-once-only' }) }
     if (path === '/integrations/mcp/tokens/credential-one' && request.method() === 'DELETE') { revoked = true; return route.fulfill({ status: 204 }) }
@@ -24,6 +24,9 @@ test('MCP controls persist state, configure the server, issue scoped credentials
   })
   await page.goto('/integrations')
   await expect(page.getByRole('heading', { name: 'MCP & agents' })).toBeVisible()
+  await expect(page.getByLabel('MCP endpoint')).toHaveValue('http://127.0.0.1:33153/api/v1/mcp')
+  await page.getByText('Client setup', { exact: true }).click()
+  await expect(page.locator('pre').filter({ hasText: '[mcp_servers.awe]' })).toContainText('http://127.0.0.1:33153/api/v1/mcp')
   const layout = await page.locator('.mcp-grant').evaluate(form => {
     const bounds = (selector: string) => {
       const box = form.querySelector(selector)!.getBoundingClientRect()

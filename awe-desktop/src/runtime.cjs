@@ -78,7 +78,11 @@ class Runtime {
         buffer += data.toString()
         while (buffer.includes('\n')) {
           const offset = buffer.indexOf('\n'), line = buffer.slice(0, offset); buffer = buffer.slice(offset + 1)
-          try { const value = JSON.parse(line); if (value.event === 'ready') { clearTimeout(timer); resolve(value) } } catch { /* Python diagnostics aren't readiness messages. */ }
+          try {
+            const value = JSON.parse(line)
+            if (value.event === 'ready') { clearTimeout(timer); resolve(value) }
+            else if (value.event === 'startup_error') { clearTimeout(timer); reject(Error(value.message)) }
+          } catch { /* Python diagnostics aren't readiness messages. */ }
         }
       })
     })

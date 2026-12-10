@@ -91,6 +91,13 @@ def test_catalog_covers_all_modules_and_emits_valid_stable_schemas(instance):
     assert len(names)==len(set(names))
 
 
+def test_desktop_control_advertises_fixed_backend_instead_of_frontend_origin(instance):
+    app,client,first,second,grant,csrf = instance
+    assert client.get('/api/v1/integrations/mcp').json()['endpoint'] == '/api/v1/mcp'
+    app.state.mcp_endpoint = 'http://127.0.0.1:33153/api/v1/mcp'
+    assert client.get('/api/v1/integrations/mcp').json()['endpoint'] == 'http://127.0.0.1:33153/api/v1/mcp'
+
+
 def test_notebook_lifecycle_revision_conflicts_and_project_isolation(instance):
     app,client,first,second,grant,csrf = instance
     credential = grant(modules=['notebook'],allow_global=False)

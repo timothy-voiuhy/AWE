@@ -5,22 +5,52 @@ import json
 import os
 import secrets
 import socket
+from contextlib import contextmanager
 from pathlib import Path
 from fastapi import Request
 
 
+class DesktopPortUnavailable(RuntimeError):
+    pass
+
+
+@contextmanager
+def desktop_listener(port: int):
+    """Reserve the configured port before starting any desktop services."""
+    with socket.socket() as listener:
+        if os.name == 'nt':
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind(('127.0.0.1', port))
+        except OSError as error:
+            raise DesktopPortUnavailable(
+                f'AWE cannot bind to 127.0.0.1:{port}: {error.strerror}. '
+                'Close the application using this port, or set AWE_DESKTOP_PORT '
+                'to another fixed port. AWE will not switch ports automatically.'
+            ) from error
+        yield listener
+
+
 async def run():
+    from .config import get_settings
+    settings = get_settings()
+    with desktop_listener(settings.desktop_port) as listener:
+        await serve(settings, listener)
+
+
+async def serve(settings, sock):
     import uvicorn
     from fastapi import HTTPException, Request
     from starlette.responses import JSONResponse, FileResponse
-    from .config import get_settings
     from .main import create_app
     from .browser_proxy import BrowserProxy
     from .routes.dependencies import get_project_store
     from .routes.traffic_helpers import _host_in_project_scope
     from proxy.server import ProxyServer
-    settings = get_settings()
     app = create_app(settings)
+    app.state.mcp_endpoint = f'http://127.0.0.1:{settings.desktop_port}{settings.api_prefix}/mcp'
     token = os.environ['AWE_DESKTOP_TOKEN']
     contexts = {}
     proxy = ProxyServer(port=0, proxy_username=os.environ['AWE_PROXY_USERNAME'], proxy_password=os.environ['AWE_PROXY_PASSWORD'])
@@ -99,8 +129,6 @@ async def run():
             candidate = (root / path).resolve()
             if not candidate.is_relative_to(root): raise HTTPException(404)
             return FileResponse(candidate if candidate.is_file() else root / 'index.html')
-    sock = socket.socket()
-    sock.bind(('127.0.0.1', 0))
     server = uvicorn.Server(uvicorn.Config(Guard(app), log_level='warning', lifespan='on'))
     print(json.dumps({'event': 'ready', 'port': sock.getsockname()[1], 'proxy_port': proxy_port, 'control_port': proxy._control.port}), flush=True)
     async def parent_lifetime():
@@ -122,4 +150,8 @@ async def run():
 
 
 if __name__ == '__main__':
-    asyncio.run(run())
+    try:
+        asyncio.run(run())
+    except DesktopPortUnavailable as error:
+        print(json.dumps({'event': 'startup_error', 'message': str(error)}), flush=True)
+        raise SystemExit(1)
