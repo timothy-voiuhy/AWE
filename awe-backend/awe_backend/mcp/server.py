@@ -140,8 +140,11 @@ class MCPIntegration:
 
     async def special(self, principal, name, args):
         if name == 'awe.catalog.search':
-            query, module = args.get('query','').lower(), args.get('module')
-            return {'catalog_version':'1.0','capabilities':[{'name':c.name,'module':c.module,'description':c.description,'permission':c.permission,'transport':c.method} for c in self.catalog.visible(principal)+self.catalog.visible(principal,streams=True) if (not module or c.module==module) and query in (c.name+' '+c.description).lower()]}
+            query, module = args.get('query','').strip().casefold(), args.get('module')
+            matches = [c for c in self.catalog.visible(principal)+self.catalog.visible(principal,streams=True)
+                       if (not module or c.module==module)
+                       and query in f'{c.name} {c.description} {MODULES[c.module][0]}'.casefold()]
+            return {'catalog_version':'1.0','capabilities':[{'name':c.name,'module':c.module,'description':c.description,'permission':c.permission,'transport':c.method} for c in matches]}
         if name == 'awe.catalog.describe':
             matches = self.catalog.visible(principal)+self.catalog.visible(principal,streams=True)
             capability = next((c for c in matches if c.name==args['name']),None)

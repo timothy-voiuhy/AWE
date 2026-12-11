@@ -91,6 +91,25 @@ def test_catalog_covers_all_modules_and_emits_valid_stable_schemas(instance):
     assert len(names)==len(set(names))
 
 
+def test_catalog_search_finds_module_titles_and_preserves_grants(instance):
+    app,client,first,second,grant,csrf = instance
+    token = grant(modules=['notebook','models'],permissions=['read'],allow_global=False)['token']
+    def search(**arguments):
+        result = call(client,token,'awe.catalog.search',arguments)
+        assert not result.get('isError'),result
+        return result['structuredContent']['capabilities']
+    notes = search(query=' NOTES ')
+    assert notes and {item['module'] for item in notes} == {'notebook'}
+    assert 'awe.notebook.index' in {item['name'] for item in notes}
+    assert all(item['permission'] == 'read' for item in notes)
+    diagrams = search(query='diagrams')
+    assert diagrams and {item['module'] for item in diagrams} == {'models'}
+    assert not search(query='notes',module='models')
+    assert not search(query='notes',module='projects')
+    assert not search(query='no-matching-capability')
+    assert search(query='awe.models.get')[0]['name'] == 'awe.models.get'
+
+
 def test_desktop_control_advertises_fixed_backend_instead_of_frontend_origin(instance):
     app,client,first,second,grant,csrf = instance
     assert client.get('/api/v1/integrations/mcp').json()['endpoint'] == '/api/v1/mcp'
