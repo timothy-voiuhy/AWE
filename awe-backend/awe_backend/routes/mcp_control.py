@@ -1,7 +1,7 @@
 """Session-authenticated MCP control plane; never callable through agent tools."""
 from fastapi import APIRouter, HTTPException, Request, Response, Query
 
-from ..mcp.access import GrantInput, ServerConfiguration
+from ..mcp.access import GrantInput, GrantPolicy, GrantUpdate, GrantConflict, ServerConfiguration
 from ..mcp.catalog import MODULES
 from ..mcp.skills import skill, bundle
 from ..projects import ProjectStore, ProjectNotFoundError
@@ -47,13 +47,31 @@ def list_tokens(request: Request):
 @router.post('/tokens',status_code=201)
 def create_token(payload: GrantInput, request: Request):
     value = integration(request)
+    validate_grant(value,payload)
+    return value.access.create(owner(request),payload)
+
+
+def validate_grant(value, payload: GrantPolicy):
     if any(m != '*' and m not in MODULES for m in payload.modules): raise HTTPException(422,'Unknown module grant')
     projects = ProjectStore(value.settings.workspace_dir)
     try:
         for identifier in payload.projects:
             if identifier != '*': projects.project_dir(identifier)
     except ProjectNotFoundError as error: raise HTTPException(404,'Granted project not found') from error
-    return value.access.create(owner(request),payload)
+
+
+@router.put('/tokens/{token_id}')
+async def update_token(token_id: str, payload: GrantUpdate, request: Request):
+    value = integration(request)
+    validate_grant(value,payload)
+    try:
+        updated = value.access.update(token_id,owner(request),payload)
+    except GrantConflict as error:
+        raise HTTPException(409,str(error)) from error
+    if updated is None:
+        raise HTTPException(404,'Agent credential not found')
+    await value.channels.revoke(token_id)
+    return updated
 
 
 @router.delete('/tokens/{token_id}',status_code=204)

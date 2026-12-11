@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 from pathlib import Path
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from awe_backend.config import Settings
 from awe_backend.main import create_app
-from awe_backend.notebook import NotebookError, NoteConflict, NotebookStore
+from awe_backend.notebook import NotebookError, NoteConflict, NoteNotFound, NotebookStore
 from awe_backend.notebook_schemas import NoteCreate, NoteUpdate
 from awe_backend.projects import ProjectStore
 from awe_backend.schemas import ProjectCreate
@@ -26,6 +27,57 @@ def edit(store, note, **changes):
     values = {key:current[key] for key in NoteCreate.model_fields if key in current}
     values.update(changes)
     return store.update(note['id'], NoteUpdate(**values, expected_revision=current['revision']))
+
+
+def test_attachment_deletion_checks_references_revision_and_preserves_notes(notebook):
+    attachment = notebook.upload('evidence.png', b'\x89PNG\xff\x00\x81')
+    other = notebook.upload('keep.txt', b'Keep this attachment')
+    source = notebook.create(NoteCreate(title='Evidence', folder='Research/Web', content=f"![proof](../../{attachment['path']}#preview)"))
+    trashed = notebook.create(NoteCreate(title='Old evidence', content=f"[[{attachment['path']}]]"))
+    notebook.trash(trashed['id'], trashed['revision'])
+    code = notebook.create(NoteCreate(title='Code', content=f"`[example]({attachment['path']})`"))
+    info = notebook.attachment_info(attachment['id'])
+    assert {n['id'] for n in info['references']} == {source['id'], trashed['id']}
+    with pytest.raises(NoteConflict, match='reference'):
+        notebook.delete_attachment(attachment['id'], info['revision'])
+    with pytest.raises(NoteConflict, match='changed'):
+        notebook.delete_attachment(attachment['id'], '0'*64, True)
+    notebook.delete_attachment(attachment['id'], info['revision'], True)
+    assert not (notebook.root/attachment['path']).exists()
+    assert [a['id'] for a in notebook.index()['attachments']] == [other['id']]
+    assert notebook.get(source['id']) == source
+    assert notebook.get(code['id']) == code
+    assert notebook.get(trashed['id'], True)['content'] == trashed['content']
+    with pytest.raises(NoteNotFound):
+        notebook.attachment_info(attachment['id'])
+    with pytest.raises(NoteNotFound):
+        notebook.delete_attachment('../outside', info['revision'])
+
+
+def test_attachment_delete_rolls_back_binary_file_and_index(notebook, monkeypatch):
+    attachment = notebook.upload('binary.png', b'\x89PNG\xff\x00\x81')
+    info = notebook.attachment_info(attachment['id'])
+    atomic = notebook._atomic
+    def fail_index(path, raw):
+        if path == notebook.index_file:
+            raise OSError('Disk full')
+        atomic(path, raw)
+    monkeypatch.setattr(notebook, '_atomic', fail_index)
+    with pytest.raises(OSError):
+        notebook.delete_attachment(attachment['id'], info['revision'])
+    monkeypatch.setattr(notebook, '_atomic', atomic)
+    assert notebook.attachment(attachment['id'])[0].read_bytes() == b'\x89PNG\xff\x00\x81'
+    assert notebook.attachment_info(attachment['id']) == info
+    assert not (notebook.state/'pending.json').exists()
+
+
+def test_binary_attachment_recovers_after_interrupted_delete(notebook):
+    raw = b'\x89PNG\xff\x00\x81'
+    attachment = notebook.upload('binary.png', raw)
+    path, _ = notebook.attachment(attachment['id'])
+    path.unlink()
+    (notebook.state/'pending.json').write_text(json.dumps({'version':2, 'before':[{'path':path.relative_to(notebook.project).as_posix(), 'content_base64':base64.b64encode(raw).decode()}]}))
+    assert notebook.attachment(attachment['id'])[0].read_bytes() == raw
 
 
 def test_legacy_migration_preserves_original_and_old_api(tmp_path):
@@ -359,5 +411,18 @@ def test_json_edit_http_routes_are_project_scoped_and_require_csrf(tmp_path):
     authenticated = TestClient(create_app(settings.model_copy(update={'auth_enabled':True, 'auth_file':tmp_path/'json-account.json'})))
     assert authenticated.get(url).status_code == 401
     assert authenticated.put(url, json=values).status_code == 401
+    metadata_url = url.removesuffix('/json')+'/metadata'
+    metadata = client.get(metadata_url)
+    assert metadata.status_code == 200 and metadata.headers['cache-control'] == 'private, no-store'
+    revision = metadata.json()['revision']
+    delete_url = url.removesuffix('/json')+'?revision='+revision
+    assert authenticated.get(metadata_url).status_code == 401
+    assert authenticated.delete(delete_url).status_code == 401
+    assert client.get(metadata_url.replace(project['id'], other['id'])).status_code == 404
+    assert client.delete(delete_url.replace(project['id'], other['id'])).status_code == 404
     assert authenticated.post('/api/v1/auth/setup', json={'username':'owner', 'password':'json-editor-test-password'}).status_code == 201
     assert authenticated.put(url, json=values).status_code == 403
+    assert authenticated.delete(delete_url).status_code == 403
+    assert client.delete(delete_url).status_code == 204
+    assert client.get(metadata_url).status_code == 404
+    assert client.get(url.removesuffix('/json')).status_code == 404

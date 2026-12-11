@@ -18,13 +18,34 @@ from pydantic import field_validator
 from typing import Literal
 
 
-class GrantInput(BaseModel):
+class GrantPolicy(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     modules: list[str] = Field(min_length=1, max_length=100)
     projects: list[str] = Field(default_factory=list, max_length=1000)
     permissions: list[Literal['read', 'write', 'execute', 'admin']] = Field(default=['read'], min_length=1)
     allow_global: bool = False
+
+
+class GrantInput(GrantPolicy):
     ttl_days: int = Field(default=30, ge=1, le=365)
+
+
+class GrantUpdate(GrantPolicy):
+    model_config = {'extra':'forbid'}
+    expected_revision: str = Field(pattern=r'^[a-f0-9]{64}$')
+
+
+class GrantConflict(ValueError):
+    pass
+
+
+def public_grant(row):
+    raw = dict(row)
+    value = {key:raw[key] for key in ('id','owner','name','policy','created','expires','revoked','last_used') if key in raw}
+    value['policy'] = json.loads(value['policy'])
+    version = {key:value[key] for key in ('id','name','policy','expires','revoked')}
+    value['revision'] = hashlib.sha256(json.dumps(version, sort_keys=True).encode()).hexdigest()
+    return value
 
 
 class ServerConfiguration(BaseModel):
@@ -49,6 +70,7 @@ class Principal:
     projects: tuple[str, ...]
     permissions: tuple[str, ...]
     allow_global: bool
+    revision: str
 
     def allows_module(self, module: str, permission: str) -> bool:
         return ('*' in self.modules or module in self.modules) and permission in self.permissions
@@ -127,20 +149,36 @@ class AccessStore:
             db.execute('UPDATE grants SET last_used=? WHERE id=?', (time.time(), row['id']))
         policy = json.loads(row['policy'])
         return Principal(row['id'], row['owner'], tuple(policy['modules']), tuple(policy['projects']),
-                         tuple(policy['permissions']), policy['allow_global'])
+                         tuple(policy['permissions']), policy['allow_global'], public_grant(row)['revision'])
 
     def list(self, owner: str) -> list[dict]:
         with self.connection() as db:
             rows = db.execute('SELECT id,owner,name,policy,created,expires,revoked,last_used FROM grants WHERE owner=? ORDER BY created DESC', (owner,)).fetchall()
-        return [{**dict(row), 'policy': json.loads(row['policy'])} for row in rows]
+        return [public_grant(row) for row in rows]
+
+    def update(self, identifier: str, owner: str, payload: GrantUpdate) -> dict | None:
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT id,owner,name,policy,created,expires,revoked,last_used FROM grants WHERE id=? AND owner=?', (identifier,owner)).fetchone()
+            if not row:
+                return None
+            if row['revoked'] is not None or row['expires'] <= time.time():
+                raise GrantConflict('Expired or revoked credentials cannot be edited. Create a new credential.')
+            if public_grant(row)['revision'] != payload.expected_revision:
+                raise GrantConflict('This credential changed. Reload it before saving your changes.')
+            policy = payload.model_dump(exclude={'name','expected_revision'})
+            db.execute('UPDATE grants SET name=?,policy=? WHERE id=? AND owner=?', (payload.name,json.dumps(policy),identifier,owner))
+            updated = {**dict(row), 'name':payload.name, 'policy':json.dumps(policy)}
+        return public_grant(updated)
 
     def revoke(self, identifier: str, owner: str) -> bool:
         with self.connection() as db:
             return bool(db.execute('UPDATE grants SET revoked=? WHERE id=? AND owner=?', (time.time(), identifier, owner)).rowcount)
 
-    def active(self, identifier: str) -> bool:
+    def active(self, identifier: str, revision: str | None = None) -> bool:
         with self.connection() as db:
-            return db.execute('SELECT 1 FROM grants WHERE id=? AND revoked IS NULL AND expires>?',(identifier,time.time())).fetchone() is not None
+            row = db.execute('SELECT id,name,policy,expires,revoked FROM grants WHERE id=? AND revoked IS NULL AND expires>?',(identifier,time.time())).fetchone()
+        return row is not None and (revision is None or public_grant(row)['revision'] == revision)
 
     def audit(self, principal: Principal, operation: str, project_id: str | None, status: int, duration_ms: int, request_id: str):
         if not isinstance(project_id,str) or not re.fullmatch(r'[a-z0-9]{16}',project_id): project_id=None

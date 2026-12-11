@@ -15,6 +15,8 @@ from .broker import InvocationError, render_path
 @dataclass
 class Channel:
     owner: str
+    revision: str
+    project_id: str | None
     capability: str
     incoming: asyncio.Queue
     outgoing: asyncio.Queue
@@ -28,7 +30,7 @@ class Channels:
 
     async def reap(self):
         for identifier, row in list(self.rows.items()):
-            if time.monotonic() - row.touched > 300 or not self.broker.access.active(row.owner):
+            if time.monotonic() - row.touched > 300 or not self.broker.access.active(row.owner,row.revision):
                 await self._close(identifier)
 
     async def revoke(self, credential_id):
@@ -48,11 +50,11 @@ class Channels:
 
     def get(self, principal, identifier):
         row = self.rows.get(identifier)
-        if not row or row.owner != principal.id or time.monotonic() - row.touched > 300:
+        if not row or row.owner != principal.id or row.revision != principal.revision or time.monotonic() - row.touched > 300:
             raise InvocationError(404,'Channel not found or lease expired')
         capability = self.broker.catalog.streams[row.capability]
         # The grant is re-verified by the HTTP guard on every channel call.
-        if not principal.allows_module(capability.module,capability.permission):
+        if not principal.allows(capability.module,capability.permission,row.project_id,capability.global_only):
             raise InvocationError(403,'Channel access denied')
         row.touched = time.monotonic()
         return row
@@ -65,7 +67,7 @@ class Channels:
         if len(self.rows) >= 16 or sum(r.owner == principal.id for r in self.rows.values()) >= 4:
             raise InvocationError(429,'Interactive channel capacity reached; close unused channels')
         identifier = secrets.token_hex(24)
-        row = Channel(principal.id,name,asyncio.Queue(16),asyncio.Queue(16),None,time.monotonic())
+        row = Channel(principal.id,principal.revision,project_id,name,asyncio.Queue(16),asyncio.Queue(16),None,time.monotonic())
         self.rows[identifier] = row
         path, accepted = render_path(capability,arguments), asyncio.get_running_loop().create_future()
         scope = {'type':'websocket','asgi':{'version':'3.0','spec_version':'2.3'},'http_version':'1.1',
@@ -97,6 +99,8 @@ class Channels:
         row.task = asyncio.create_task(run())
         try:
             await asyncio.wait_for(accepted,10)
+            if not self.broker.access.active(principal.id,principal.revision):
+                raise InvocationError(403,'Credential changed while opening the channel; reconnect with its current grants')
         except BaseException:
             await self._close(identifier)
             raise

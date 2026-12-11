@@ -87,14 +87,14 @@ class MCPIntegration:
         if params and params.cursor:
             try:
                 data = self.signer.loads(params.cursor)
-                if data['owner'] != principal.id or data['kind'] != kind or data['digest'] != self.catalog.digest:
+                if data['owner'] != principal.id or data.get('grant_revision') != principal.revision or data['kind'] != kind or data['digest'] != self.catalog.digest:
                     raise ValueError('Cursor context changed')
                 offset = data['offset']
                 if type(offset) is not int or offset < 0: raise ValueError('Invalid offset')
             except (BadSignature,ValueError,KeyError,TypeError) as error:
                 raise ValueError('Invalid or outdated discovery cursor; restart discovery') from error
         following = offset + size
-        cursor = self.signer.dumps({'owner':principal.id,'kind':kind,'digest':self.catalog.digest,'offset':following}) if following < len(values) else None
+        cursor = self.signer.dumps({'owner':principal.id,'grant_revision':principal.revision,'kind':kind,'digest':self.catalog.digest,'offset':following}) if following < len(values) else None
         return values[offset:following], cursor
 
     def tool(self, capability):

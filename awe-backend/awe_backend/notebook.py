@@ -1,6 +1,7 @@
 """Project-local Markdown notebook with revisions, links, and recoverable deletion."""
 from __future__ import annotations
 
+import base64
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import date, datetime, timezone
@@ -224,7 +225,7 @@ class NotebookStore:
         if not journal.exists():
             return
         saved = json.loads(journal.read_text())
-        if saved.get('version') != 1 or not isinstance(saved.get('before'), list):
+        if saved.get('version') not in {1, 2} or not isinstance(saved.get('before'), list):
             raise NotebookError('Invalid interrupted notebook transaction')
         entries = []
         for entry in saved['before']:
@@ -233,14 +234,19 @@ class NotebookStore:
             if relative.is_absolute() or '..' in relative.parts or not allowed:
                 raise NotebookError('Interrupted notebook transaction has an unsafe path')
             path = self._safe(self.project / relative)
-            if entry['content'] is not None and not isinstance(entry['content'], str):
+            content = entry['content'] if saved['version'] == 1 else entry['content_base64']
+            if content is not None and not isinstance(content, str):
                 raise NotebookError('Invalid interrupted notebook transaction content')
-            entries.append((path, entry['content']))
+            try:
+                raw = None if content is None else content.encode('utf-8') if saved['version'] == 1 else base64.b64decode(content, validate=True)
+            except ValueError as error:
+                raise NotebookError('Invalid interrupted notebook transaction content') from error
+            entries.append((path, raw))
         for path, content in entries:
             if content is None:
                 path.unlink(missing_ok=True)
             else:
-                self._atomic(path, content.encode('utf-8'))
+                self._atomic(path, content)
         journal.unlink()
 
     def _load(self):
@@ -374,10 +380,10 @@ class NotebookStore:
                     except OSError: pass
 
     def _write_files(self, writes):
-        """Commit UTF-8 notebook files and their index as one recoverable mutation."""
+        """Commit notebook files and their index as one recoverable mutation."""
         originals = {path:path.read_bytes() if self._safe(path).exists() else None for path in writes}
         journal = self.state / 'pending.json'
-        self._atomic(journal, json.dumps({'version':1, 'before':[{'path':path.relative_to(self.project).as_posix(), 'content':raw.decode('utf-8') if raw is not None else None} for path, raw in originals.items()]}, ensure_ascii=False).encode())
+        self._atomic(journal, json.dumps({'version':2, 'before':[{'path':path.relative_to(self.project).as_posix(), 'content_base64':base64.b64encode(raw).decode() if raw is not None else None} for path, raw in originals.items()]}).encode())
         try:
             for path, raw in writes.items():
                 if raw is None:
@@ -816,6 +822,39 @@ class NotebookStore:
             if not item:
                 raise NoteNotFound('Attachment not found')
             return self._safe(self.root / item['path']), item
+
+    def _attachment_info(self, data, attachment_id):
+        if not ID.fullmatch(attachment_id) or attachment_id not in data['attachments']:
+            raise NoteNotFound('Attachment not found')
+        item = data['attachments'][attachment_id]
+        with self._safe(self.root / item['path']).open('rb') as source:
+            revision = hashlib.file_digest(source, 'sha256').hexdigest()
+        references = []
+        for note in self._all(data):
+            for match in self._matches(note):
+                raw = match.group('target').split('|', 1)[0] if match.group('wiki') else match.group('destination').strip('<>')
+                target = unquote(raw).split('#', 1)[0].split('?', 1)[0]
+                local = posixpath.normpath(posixpath.join(note['folder'], target))
+                if target == item['path'] or local == item['path']:
+                    references.append({key:note[key] for key in ('id','title','path','deleted_at')})
+                    break
+        return {'attachment':deepcopy(item), 'revision':revision, 'references':references}
+
+    def attachment_info(self, attachment_id):
+        with self.locked():
+            return self._attachment_info(self._load(), attachment_id)
+
+    def delete_attachment(self, attachment_id, revision, force=False):
+        with self.locked():
+            data = self._load()
+            info = self._attachment_info(data, attachment_id)
+            if info['revision'] != revision:
+                raise NoteConflict('This attachment changed. Reload its details before deleting it.')
+            if info['references'] and not force:
+                raise NoteConflict('Notes reference this attachment. Remove their links or explicitly delete with force=true.')
+            path = self._safe(self.root / info['attachment']['path'])
+            del data['attachments'][attachment_id]
+            self._write_files({path:None, self.index_file:json.dumps(data, ensure_ascii=False, indent=2).encode()})
 
     def _json_attachment(self, data, attachment_id):
         if not ID.fullmatch(attachment_id):

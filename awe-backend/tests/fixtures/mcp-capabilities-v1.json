@@ -1282,6 +1282,16 @@
       "schema_sha256": "0fee23ac28f58e1da753f426d2c0f60d621d959c7af13cc074001261cca5b472"
     },
     {
+      "name": "awe.notebook.attachment_metadata",
+      "module": "notebook",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/notebook/attachments/{attachment_id}/metadata",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "d1bc3a62d0307dee300f2666c91af9d98c9b26b5345edd06b6409a7d2fd9a338"
+    },
+    {
       "name": "awe.notebook.create_folder",
       "module": "notebook",
       "method": "POST",
@@ -1310,6 +1320,16 @@
       "global_only": false,
       "stateless": false,
       "schema_sha256": "f83cf6bbee81763269851b26e089e8d1bd5f6bb5820828a12b2b27c97a2bf9f9"
+    },
+    {
+      "name": "awe.notebook.delete_attachment",
+      "module": "notebook",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/notebook/attachments/{attachment_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "014cdfdd0043382af23a95bd1a8639a603687837a96300f4608fc0af1b74019b"
     },
     {
       "name": "awe.notebook.delete_folder",

@@ -8,6 +8,8 @@ test('MCP controls persist state, configure the server, issue scoped credentials
   let configuration = { enabled: false, allowed_hosts: ['127.0.0.1:*'], allowed_origins: ['http://127.0.0.1:*'], call_timeout_seconds: 120 }
   let revoked = false
   let policy: Record<string, unknown> | undefined
+  let credentialName = 'Research agent', revision = 'a'.repeat(64)
+  const credential = () => ({ id: 'credential-one', name: credentialName, expires: 1900000000, revoked: revoked ? 1800000000 : null, last_used: null, revision, policy })
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname.replace('/api/v1', '')
     const json = (value: unknown) => route.fulfill({ json: value })
@@ -17,8 +19,16 @@ test('MCP controls persist state, configure the server, issue scoped credentials
     if (path === '/integrations/mcp') return json({ available: true, enabled: configuration.enabled, configuration, endpoint: 'http://127.0.0.1:33153/api/v1/mcp', catalog: { catalog_version: '1.0', modules } })
     if (path === '/integrations/mcp/configuration') { configuration = request.postDataJSON(); return json(configuration) }
     if (path === '/integrations/mcp/tokens' && request.method() === 'POST') { policy = request.postDataJSON(); return json({ id: 'credential-one', token: 'awe_mcp_fixture-once-only' }) }
+    if (path === '/integrations/mcp/tokens/credential-one' && request.method() === 'PUT') {
+      const values = request.postDataJSON()
+      if (values.expected_revision !== revision) return route.fulfill({ status: 409, json: { detail: 'This credential changed. Reload it before saving your changes.' } })
+      expect(values).not.toHaveProperty('ttl_days')
+      credentialName = values.name; revision = 'b'.repeat(64)
+      policy = { modules: values.modules, projects: values.projects, permissions: values.permissions, allow_global: values.allow_global }
+      return json(credential())
+    }
     if (path === '/integrations/mcp/tokens/credential-one' && request.method() === 'DELETE') { revoked = true; return route.fulfill({ status: 204 }) }
-    if (path === '/integrations/mcp/tokens') return json(policy ? [{ id: 'credential-one', name: 'Research agent', expires: 1900000000, revoked: revoked ? 1800000000 : null, last_used: null, policy }] : [])
+    if (path === '/integrations/mcp/tokens') return json(policy ? [credential()] : [])
     if (path === '/integrations/mcp/audit') return json([])
     return json([])
   })
@@ -74,7 +84,31 @@ test('MCP controls persist state, configure the server, issue scoped credentials
   await page.getByRole('button', { name: 'Done · hide credential' }).click()
   await expect(page.getByLabel('New agent token')).toHaveCount(0)
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('awe_mcp_fixture')
+  await page.getByRole('button', { name: 'Edit credential Research agent', exact: true }).click()
+  await expect(page.getByText('Edit agent credential', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Research agent')
+  await expect(page.getByLabel('Expires', { exact: true })).toHaveAttribute('readonly', '')
+  await expect(page.getByLabel('write', { exact: true })).toBeChecked()
+  await page.getByLabel('Name', { exact: true }).fill('Research agent updated')
+  await page.getByLabel('admin', { exact: true }).check()
+  await page.getByLabel('Browser', { exact: true }).uncheck()
+  await page.screenshot({ path: '/tmp/awe-mcp-credential-edit.png', fullPage: true })
+  await page.getByRole('button', { name: 'Save credential', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Edit credential Research agent updated', exact: true })).toBeVisible()
+  expect(policy?.permissions).toContain('admin')
+  expect(policy?.modules).not.toContain('browser')
+  await expect(page.getByLabel('New agent token')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Edit credential Research agent updated', exact: true }).click()
+  revision = 'c'.repeat(64)
+  await page.getByLabel('Name', { exact: true }).fill('Concurrent edit')
+  await page.getByRole('button', { name: 'Save credential', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('This credential changed')
+  await page.getByRole('button', { name: 'Reload credential', exact: true }).click()
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Research agent updated')
+  await page.getByRole('button', { name: 'Cancel editing', exact: true }).click()
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('')
   await page.getByRole('button', { name: 'Revoke', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Edit credential Research agent updated', exact: true })).toBeDisabled()
   await expect(page.getByText('Revoked', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Turn off MCP', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Turn on MCP', exact: true })).toBeVisible()

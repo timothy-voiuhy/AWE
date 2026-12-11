@@ -148,6 +148,82 @@ def test_notebook_lifecycle_revision_conflicts_and_project_isolation(instance):
     assert 'Confirmed evidence' not in json.dumps(events)
 
 
+def test_attachment_delete_is_discoverable_only_to_admin_and_requires_current_revision(instance):
+    app,client,first,second,grant,csrf = instance
+    token = grant(modules=['notebook'],allow_global=False)['token']
+    uploaded = call(client,token,'awe.notebook.upload_attachment',{'path':{'project_id':first},'body':{'upload':{'filename':'test.bin','content_base64':'AP+A'}}})
+    attachment_id = uploaded['structuredContent']['data']['id']
+    arguments = {'path':{'project_id':first,'attachment_id':attachment_id}}
+    info = call(client,token,'awe.notebook.attachment_metadata',arguments)['structuredContent']['data']
+    read_write = grant(modules=['notebook'],permissions=['read','write'],allow_global=False)['token']
+    assert 'awe.notebook.delete_attachment' not in {t['name'] for t in rpc(client,read_write,'tools/list')['tools']}
+    delete = {**arguments,'query':{'revision':info['revision']}}
+    assert call(client,read_write,'awe.notebook.delete_attachment',delete)['structuredContent']['status'] == 403
+    assert call(client,token,'awe.notebook.delete_attachment',{**delete,'path':{'project_id':second,'attachment_id':attachment_id}})['structuredContent']['status'] == 403
+    assert call(client,token,'awe.notebook.delete_attachment',{**arguments,'query':{'revision':'0'*64}})['structuredContent']['status'] == 409
+    tools = rpc(client,token,'tools/list')['tools']
+    assert next(t for t in tools if t['name']=='awe.notebook.delete_attachment')['annotations']['destructiveHint']
+    assert call(client,token,'awe.notebook.delete_attachment',delete)['structuredContent']['status'] == 204
+    assert call(client,token,'awe.notebook.attachment_metadata',arguments)['structuredContent']['status'] == 404
+
+
+def test_credential_edit_keeps_token_expiry_and_applies_new_grants(instance):
+    app,client,first,second,grant,csrf = instance
+    credential = grant(modules=['notebook'],permissions=['read','write'],projects=[first,second],allow_global=True)
+    url = '/api/v1/integrations/mcp/tokens/'+credential['id']
+    before = next(row for row in client.get('/api/v1/integrations/mcp/tokens').json() if row['id']==credential['id'])
+    with app.state.mcp.access.connection() as db:
+        digest = db.execute('SELECT digest FROM grants WHERE id=?',(credential['id'],)).fetchone()['digest']
+    payload = {'name':'Renamed agent','modules':['notebook','models'],'projects':[second],'permissions':['read','admin'],'allow_global':False,'expected_revision':before['revision']}
+    assert client.put(url,json=payload).status_code == 403
+    assert client.put(url,headers={CSRF_HEADER:csrf},json={**payload,'modules':['unknown']}).status_code == 422
+    assert client.put(url,headers={CSRF_HEADER:csrf},json={**payload,'projects':['missing']}).status_code == 404
+    response = client.put(url,headers={CSRF_HEADER:csrf},json=payload)
+    assert response.status_code == 200,response.text
+    updated = response.json()
+    assert updated['revision'] != before['revision']
+    assert updated['expires'] == before['expires'] and updated['created'] == before['created']
+    assert updated['name'] == 'Renamed agent' and updated['policy']['permissions'] == ['read','admin']
+    assert 'token' not in updated and 'digest' not in updated
+    with app.state.mcp.access.connection() as db:
+        assert db.execute('SELECT digest FROM grants WHERE id=?',(credential['id'],)).fetchone()['digest'] == digest
+    token = credential['token']
+    assert call(client,token,'awe.notebook.index',{'path':{'project_id':first}})['structuredContent']['status'] == 403
+    assert call(client,token,'awe.notebook.index',{'path':{'project_id':second}})['structuredContent']['status'] == 200
+    assert call(client,token,'awe.models.list_models',{'path':{'project_id':second}})['structuredContent']['status'] == 200
+    assert call(client,token,'awe.notebook.create_note',{'path':{'project_id':second},'body':{'title':'Denied'}})['structuredContent']['status'] == 403
+    assert 'awe.notebook.delete_attachment' in {t['name'] for t in rpc(client,token,'tools/list')['tools']}
+    assert not app.state.mcp.access.verify(token).allow_global
+    assert client.put(url,headers={CSRF_HEADER:csrf},json=payload).status_code == 409
+    assert client.put(url.replace(credential['id'],'missing'),headers={CSRF_HEADER:csrf},json=payload).status_code == 404
+    # Another account's credential cannot be edited through this owner's session.
+    from awe_backend.mcp.access import GrantUpdate
+    assert app.state.mcp.access.update(credential['id'],'different-owner',GrantUpdate(**{**payload,'expected_revision':updated['revision']})) is None
+    assert client.delete(url,headers={CSRF_HEADER:csrf}).status_code == 204
+    assert client.put(url,headers={CSRF_HEADER:csrf},json={**payload,'expected_revision':updated['revision']}).status_code == 409
+
+
+def test_credential_edit_invalidates_discovery_cursors_and_cannot_revive_expiry(instance):
+    app,client,first,second,grant,csrf = instance
+    credential = grant()
+    token = credential['token']
+    first_page = rpc(client,token,'tools/list')
+    assert first_page.get('nextCursor')
+    current = next(row for row in client.get('/api/v1/integrations/mcp/tokens').json() if row['id']==credential['id'])
+    url = '/api/v1/integrations/mcp/tokens/'+credential['id']
+    payload = {**current['policy'],'name':'Changed agent','expected_revision':current['revision']}
+    stranger = TestClient(app,base_url='http://localhost')
+    assert stranger.put(url,headers={'Authorization':'Bearer '+token},json=payload).status_code == 401
+    response = client.put(url,headers={CSRF_HEADER:csrf},json=payload)
+    assert response.status_code == 200
+    outdated = client.post('/api/v1/mcp',headers={'Authorization':'Bearer '+token,'Accept':'application/json, text/event-stream','Mcp-Protocol-Version':'2025-11-25'},json={'jsonrpc':'2.0','id':1,'method':'tools/list','params':{'cursor':first_page['nextCursor']}})
+    assert 'error' in outdated.json()
+    assert rpc(client,token,'tools/list')['tools']
+    with app.state.mcp.access.connection() as db:
+        db.execute('UPDATE grants SET expires=0 WHERE id=?',(credential['id'],))
+    assert client.put(url,headers={CSRF_HEADER:csrf},json={**payload,'expected_revision':response.json()['revision']}).status_code == 409
+
+
 def test_models_and_testing_flow_are_operational_not_just_discovery(instance):
     app,client,first,second,grant,csrf = instance
     token = grant()['token']
@@ -281,6 +357,13 @@ def test_persistent_websocket_channels_are_owned_and_close_on_revocation(instanc
     assert echoed['structuredContent']['frames'][0]['text']=='through-the-AWE-session'
     other=grant()['token']
     assert call(client,other,'awe.channels.receive',{'channel_id':identifier})['structuredContent']['status']==404
+    current = next(row for row in client.get('/api/v1/integrations/mcp/tokens').json() if row['id']==credential['id'])
+    changed = client.put('/api/v1/integrations/mcp/tokens/'+credential['id'],headers={CSRF_HEADER:csrf},json={**current['policy'],'name':'Updated channel agent','expected_revision':current['revision']})
+    assert changed.status_code == 200,changed.text
+    assert not app.state.mcp.channels.rows
+    assert call(client,token,'awe.channels.receive',{'channel_id':identifier})['structuredContent']['status']==404
+    reopened = call(client,token,'awe.channels.open',{'name':'awe.websockets.live_websocket','arguments':{'path':{'project_id':first}}})
+    assert not reopened.get('isError'),reopened
     assert client.delete('/api/v1/integrations/mcp/tokens/'+credential['id'],headers={CSRF_HEADER:csrf}).status_code==204
     assert not app.state.mcp.channels.rows
 

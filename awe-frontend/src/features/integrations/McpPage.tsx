@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, request } from '../../api/client'
 import './mcp.css'
@@ -6,7 +6,7 @@ import './mcp.css'
 type Module = { id: string; title: string; workflow: string; operations: { name: string }[]; channels: { name: string }[] }
 type Configuration = { enabled: boolean; allowed_hosts: string[]; allowed_origins: string[]; call_timeout_seconds: number }
 type Overview = { available: boolean; enabled: boolean; endpoint: string; configuration: Configuration; catalog: { catalog_version: string; modules: Module[] } }
-type Token = { id: string; name: string; expires: number; revoked: number | null; last_used: number | null; policy: { modules: string[]; projects: string[]; permissions: string[]; allow_global: boolean } }
+type Token = { id: string; name: string; expires: number; revoked: number | null; last_used: number | null; revision: string; policy: { modules: string[]; projects: string[]; permissions: string[]; allow_global: boolean } }
 type Issued = { id: string; token: string }
 type Event = { grant_id: string; id: number; time: number; operation: string; project_id: string | null; status: number; duration_ms: number }
 const message = (error: unknown) => error instanceof Error ? error.message : 'Request failed'
@@ -69,13 +69,27 @@ export function McpPage() {
   const [global, setGlobal] = useState(false), [days, setDays] = useState(30), [issued, setIssued] = useState<Issued | null>(null)
   const [visible, setVisible] = useState(false), [notice, setNotice] = useState(''), [after, setAfter] = useState(0)
   const [format, setFormat] = useState('codex-http')
+  const [editing, setEditing] = useState<Token | null>(null)
+  const credentialPanel = useRef<HTMLElement>(null)
   const events = useQuery({ queryKey: ['mcp', 'audit', after], queryFn: () => request<Event[]>(`/integrations/mcp/audit?after=${after}&limit=100`), refetchInterval: 10000 })
   const endpoint = overview.data ? new URL(overview.data.endpoint, window.location.origin).href : ''
   const create = useMutation({ mutationFn: () => request<Issued>('/integrations/mcp/tokens', { method: 'POST', body: JSON.stringify({ name, modules, projects: selectedProjects, permissions, allow_global: global, ttl_days: days }) }), onSuccess: value => { setIssued(value); setVisible(false); setName(''); void cache.invalidateQueries({ queryKey: ['mcp', 'tokens'] }) } })
-  const revoke = useMutation({ mutationFn: (id: string) => request<void>(`/integrations/mcp/tokens/${id}`, { method: 'DELETE' }), onSuccess: (_, id) => { if (issued?.id === id) setIssued(null); void cache.invalidateQueries({ queryKey: ['mcp', 'tokens'] }) } })
+  const update = useMutation({ mutationFn: () => request<Token>(`/integrations/mcp/tokens/${editing!.id}`, { method: 'PUT', body: JSON.stringify({ name, modules, projects: selectedProjects, permissions, allow_global: global, expected_revision: editing!.revision }) }), onSuccess: () => { resetForm(); setNotice('Credential updated. The token and expiry are unchanged.'); void cache.invalidateQueries({ queryKey: ['mcp', 'tokens'] }) } })
+  const revoke = useMutation({ mutationFn: (id: string) => request<void>(`/integrations/mcp/tokens/${id}`, { method: 'DELETE' }), onSuccess: (_, id) => { if (issued?.id === id) setIssued(null); if (editing?.id === id) resetForm(); void cache.invalidateQueries({ queryKey: ['mcp', 'tokens'] }) } })
+  function resetForm() { setEditing(null); setName(''); setModules(['notebook', 'models', 'testing-flow']); setSelectedProjects([]); setPermissions(['read']); setGlobal(false); create.reset(); update.reset() }
+  function edit(token: Token) {
+    setEditing(token); setName(token.name); setModules([...token.policy.modules]); setSelectedProjects([...token.policy.projects]); setPermissions([...token.policy.permissions]); setGlobal(token.policy.allow_global)
+    create.reset(); update.reset(); setNotice('')
+    requestAnimationFrame(() => { credentialPanel.current?.scrollIntoView({ block: 'start' }); credentialPanel.current?.querySelector('input')?.focus({ preventScroll: true }) })
+  }
+  async function reloadCredential() {
+    const latest = await tokens.refetch()
+    const token = latest.data?.find(value => value.id === editing?.id)
+    if (token) edit(token)
+  }
   function toggle(value: string, values: string[], set: (next: string[]) => void) { set(values.includes(value) ? values.filter(item => item !== value) : [...values.filter(item => item !== '*'), value]) }
   async function copy(value: string) { try { await navigator.clipboard.writeText(value); setNotice('Copied') } catch { setNotice('Clipboard unavailable. Select and copy the text.') } }
-  function submit(event: FormEvent) { event.preventDefault(); if (!issued) create.mutate() }
+  function submit(event: FormEvent) { event.preventDefault(); if (editing) update.mutate(); else if (!issued) create.mutate() }
   const configs: Record<string, string> = {
     'codex-http': `[mcp_servers.awe]\nurl = ${JSON.stringify(endpoint)}\nbearer_token_env_var = "AWE_MCP_TOKEN"\n`,
     'codex-stdio': `[mcp_servers.awe]\ncommand = "awe-mcp"\nargs = ["--url", ${JSON.stringify(endpoint)}, "stdio"]\nenv_vars = ["AWE_MCP_TOKEN"]\n`,
@@ -90,10 +104,11 @@ export function McpPage() {
     {overview.data && <>
       <ServerControls overview={overview.data} />
       <section className="panel"><header><b>Connection</b><span>Catalog {overview.data.catalog.catalog_version}</span></header><label>Streamable HTTP endpoint<input readOnly value={endpoint} aria-label="MCP endpoint" /></label><label>Client configuration<select value={format} onChange={event => setFormat(event.target.value)}><option value="codex-http">Codex · HTTP</option><option value="codex-stdio">Codex · stdio bridge</option><option value="claude-http">Claude Code · HTTP</option><option value="claude-stdio">Claude · stdio bridge</option></select></label><div className="mcp-actions"><button onClick={() => void copy(endpoint)}>Copy endpoint</button><button onClick={() => void copy(config)}>Copy client configuration</button><a href="/api/v1/integrations/mcp/skills.zip" download="awe-agent-skills.zip">Download all agent skills</a></div><details><summary>Client setup</summary><p className="muted">Provide AWE_MCP_TOKEN in your client’s environment or replace the placeholder in its private configuration. For stdio, install the backend package and use the absolute path to <code>awe-mcp</code> when it is outside your client’s PATH. The bridge connects to this running AWE instance.</p><pre>{config}</pre></details><p className="muted">Large outputs remain available for one hour.</p></section>
-      <section className="panel mcp-credential-panel"><header><b>Create agent credential</b></header><form className="mcp-form mcp-grant" onSubmit={submit}>
+      <section ref={credentialPanel} className="panel mcp-credential-panel"><header><b>{editing ? 'Edit agent credential' : 'Create agent credential'}</b>{editing && <button type="button" disabled={update.isPending} onClick={resetForm}>Cancel editing</button>}</header>{editing && <p className="muted">The token and expiry stay the same. Changes apply to subsequent requests; open agent channels will disconnect.</p>}<form className="mcp-form mcp-grant" onSubmit={submit}>
+        <fieldset className="mcp-grant-fields" disabled={create.isPending || update.isPending}>
         <div className="mcp-grant-basics">
           <label>Name<input value={name} maxLength={120} required onChange={event => setName(event.target.value)} placeholder="Codex · research project" /></label>
-          <label>Expires in days<input type="number" value={days} min={1} max={365} required onChange={event => setDays(Number(event.target.value))} /></label>
+          {editing ? <label>Expires<input readOnly value={time(editing.expires)} /></label> : <label>Expires in days<input type="number" value={days} min={1} max={365} required onChange={event => setDays(Number(event.target.value))} /></label>}
         </div>
         <div className="mcp-grant-layout">
           <ModulePicker catalog={overview.data.catalog.modules} selected={modules} onChange={setModules} />
@@ -117,13 +132,15 @@ export function McpPage() {
             </fieldset>
           </div>
         </div>
+        </fieldset>
         <footer className="mcp-grant-footer">
-          {create.isError && <p className="error" role="alert">{message(create.error)}</p>}
-          <button disabled={create.isPending || !!issued || !modules.length || !permissions.length}>{create.isPending ? 'Creating…' : 'Create credential'}</button>
+          {(editing ? update.isError : create.isError) && <p className="error" role="alert">{message(editing ? update.error : create.error)}</p>}
+          {editing && update.isError && <button type="button" disabled={tokens.isFetching} onClick={() => void reloadCredential()}>Reload credential</button>}
+          <button disabled={create.isPending || update.isPending || (!editing && !!issued) || !modules.length || !permissions.length}>{editing ? update.isPending ? 'Saving…' : 'Save credential' : create.isPending ? 'Creating…' : 'Create credential'}</button>
         </footer>
       </form></section>
       {issued && <section className="panel mcp-secret" role="region" aria-label="New agent credential"><header><b>Save this credential</b><button onClick={() => { setIssued(null); setVisible(false) }}>Done · hide credential</button></header><p>This secret is shown once. Store it in your agent’s secret configuration.</p><input aria-label="New agent token" readOnly type={visible ? 'text' : 'password'} value={issued.token} autoComplete="off" spellCheck={false} /><div className="mcp-actions"><button onClick={() => setVisible(value => !value)}>{visible ? 'Hide' : 'Show'} credential</button><button onClick={() => void copy(issued.token)}>Copy credential</button></div></section>}
-      <section className="panel"><header><b>Agent credentials</b></header>{tokens.isError && <p className="error">{message(tokens.error)}</p>}{tokens.data?.length === 0 && <p className="muted">No credentials issued.</p>}<div className="mcp-token-list">{tokens.data?.map(token => <article key={token.id}><div><b>{token.name}</b><p>{token.policy.modules.join(', ')} · {token.policy.permissions.join(', ')}</p><small>{token.revoked ? 'Revoked' : token.expires < Date.now() / 1000 ? 'Expired' : `Expires ${time(token.expires)}`}{token.last_used ? ` · Last used ${time(token.last_used)}` : ''}</small></div><button className="danger" disabled={!!token.revoked || revoke.isPending} onClick={() => revoke.mutate(token.id)}>Revoke</button></article>)}</div>{revoke.isError && <p className="error">{message(revoke.error)}</p>}</section>
+      <section className="panel"><header><b>Agent credentials</b></header>{tokens.isError && <p className="error">{message(tokens.error)}</p>}{tokens.data?.length === 0 && <p className="muted">No credentials issued.</p>}<div className="mcp-token-list">{tokens.data?.map(token => <article key={token.id}><div><b>{token.name}</b><p>{token.policy.modules.join(', ')} · {token.policy.permissions.join(', ')}</p><small>{token.revoked ? 'Revoked' : token.expires < Date.now() / 1000 ? 'Expired' : `Expires ${time(token.expires)}`}{token.last_used ? ` · Last used ${time(token.last_used)}` : ''}</small></div><div className="mcp-token-actions"><button aria-label={`Edit credential ${token.name}`} disabled={!!token.revoked || token.expires < Date.now() / 1000 || update.isPending} onClick={() => edit(token)}>Edit</button><button className="danger" disabled={!!token.revoked || revoke.isPending || update.isPending} onClick={() => revoke.mutate(token.id)}>Revoke</button></div></article>)}</div>{revoke.isError && <p className="error">{message(revoke.error)}</p>}</section>
       <section className="panel"><header><b>Module directory</b><span>{overview.data.catalog.modules.length} modules</span></header><div className="mcp-modules">{overview.data.catalog.modules.map(module => <article key={module.id}><h3>{module.title}</h3><p>{module.workflow}</p><small>{module.operations.length} operations · {module.channels.length} interactive endpoints</small><a href={`/api/v1/integrations/mcp/skills/${module.id}/SKILL.md`} download={`awe-${module.id}-SKILL.md`}>Read SKILL.md</a></article>)}</div></section>
       <section className="panel"><header><b>Agent activity</b><div className="mcp-actions"><button disabled={!after} onClick={() => setAfter(0)}>First page</button><button disabled={!events.data?.length} onClick={() => setAfter(events.data!.at(-1)!.id)}>Next page</button></div></header>{events.isError && <p className="error">{message(events.error)}</p>}<div className="table-scroll"><table><thead><tr><th>Time</th><th>Agent</th><th>Operation</th><th>Project</th><th>Status</th><th>Duration</th></tr></thead><tbody>{events.data?.map(event => <tr key={event.id}><td>{time(event.time)}</td><td>{tokens.data?.find(token => token.id === event.grant_id)?.name || event.grant_id}</td><td><code>{event.operation}</code></td><td>{event.project_id || '—'}</td><td>{event.status}</td><td>{event.duration_ms} ms</td></tr>)}</tbody></table></div><small className="muted">Records contain operation metadata. Request payloads, credentials and document contents are excluded.</small></section>
     </>}

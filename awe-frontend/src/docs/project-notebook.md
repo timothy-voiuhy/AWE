@@ -75,6 +75,15 @@ Attach files using the editor action, paste, or drag and drop. Images render in
 preview; other files get download links. Moving a note or creating one from a
 template adjusts recognized relative attachment paths.
 
+Choose **Notebook options → Manage attachments** to review and permanently delete
+an attachment. AWE lists referencing notes, including notes in Trash, and checks
+that the file has not changed since its details were loaded. Remove the links
+first, or explicitly allow deletion while references remain. Deletion leaves
+note content and revision history unchanged; those links will stop working.
+The file and its index entry are removed together, with recovery for interrupted
+writes. MCP exposes `awe.notebook.attachment_metadata` for review and
+`awe.notebook.delete_attachment` with the file revision; deletion requires `admin`.
+
 Import UTF-8 Markdown files, including YAML or JSON frontmatter, or import `.json` documents. Imports create
 new notes at the notebook root and avoid overwriting names; move them afterward
 as needed. Export one Markdown note or the complete notebook ZIP. The ZIP contains

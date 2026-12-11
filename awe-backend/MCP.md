@@ -26,6 +26,15 @@ outbound routing, revision checks, and job managers used by the application.
 6. Copy the client-specific configuration from the page. Choose Codex or
    Claude Code HTTP configuration, or their local stdio equivalents.
 
+Use **Edit** on an active credential to change its name, modules, projects,
+permissions, or shared/global access. The token and expiration stay unchanged.
+Changes apply to subsequent requests and disconnect that credential's open
+interactive channels. Refresh discovery or reconnect clients that cache their
+tool lists. Concurrent edits are rejected until the current credential is
+reloaded. Expired and revoked credentials cannot be edited or reactivated.
+Credential management requires an authenticated user session and CSRF protection;
+agents cannot edit their own grants through MCP.
+
 The control page remains available while the MCP endpoint is off. Turning
 off refuses new agent requests and detaches interactive channels. A submitted
 crawler/transform/terminal job retains its own lifecycle; turning off the
@@ -109,7 +118,7 @@ Start with `awe.catalog.projects`, then `awe.catalog.search`. Read
 module's complete contract. `awe.catalog.describe` returns an operation's
 current schema. Lists are paginated with credential-bound signed cursors.
 
-The current catalog contains 248 HTTP operations, seven interactive endpoints,
+The current catalog contains 250 HTTP operations, seven interactive endpoints,
 and 36 module identities. The compatibility fixture records their exact
 names, paths, scopes, permissions, and schema hashes. Coverage includes:
 

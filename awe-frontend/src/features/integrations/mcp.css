@@ -13,6 +13,7 @@
 .mcp-page pre { overflow: auto; max-height: 360px; padding: 14px; background: var(--awe-bg, #10151c); border-radius: 8px; }
 .mcp-token-list article { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 14px 0; border-top: 1px solid var(--awe-border, #303d4c); }
 .mcp-token-list p { overflow-wrap: anywhere; margin: 5px 0; }
+.mcp-token-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
 .mcp-modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px; }
 .mcp-modules article { border: 1px solid var(--awe-border, #303d4c); padding: 16px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px; }
 .mcp-modules h3, .mcp-modules p { margin: 0; }
@@ -23,6 +24,8 @@
 .mcp-grant-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(310px, 1fr); gap: 16px; align-items: stretch; }
 .mcp-grant-scope { display: grid; min-width: 0; gap: 14px; align-content: start; }
 .mcp-page .mcp-grant fieldset { gap: 10px; }
+.mcp-page .mcp-grant .mcp-grant-fields { display: grid; gap: 16px; border: 0; padding: 0; }
+.mcp-page .mcp-grant-basics label { display: grid; }
 .mcp-grant legend { padding: 0 5px; font-weight: 600; }
 .mcp-picker-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .mcp-selection-count { color: var(--awe-muted, #9ba9bb); font-size: 11px; white-space: nowrap; }

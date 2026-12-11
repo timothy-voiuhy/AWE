@@ -153,6 +153,22 @@ def get_json_attachment(attachment_id: str, response: Response, store: NotebookS
         return store.json_attachment(attachment_id)
 
 
+@router.get('/attachments/{attachment_id}/metadata')
+def attachment_metadata(attachment_id: str, response: Response, store: NotebookStore = Depends(notebook)):
+    """Read the file revision and notes referencing an attachment before deletion."""
+    with errors():
+        response.headers['Cache-Control'] = 'private, no-store'
+        return store.attachment_info(attachment_id)
+
+
+@router.delete('/attachments/{attachment_id}', status_code=204)
+def delete_attachment(attachment_id: str, revision: str = Query(pattern=r'^[a-f0-9]{64}$'), force: bool = False, store: NotebookStore = Depends(notebook)):
+    """Permanently delete one attachment with its current revision. Referenced files require force=true; note content and history remain unchanged."""
+    with errors():
+        store.delete_attachment(attachment_id, revision, force)
+    return Response(status_code=204)
+
+
 @router.put('/attachments/{attachment_id}/json')
 def update_json_attachment(attachment_id: str, payload: JsonAttachmentUpdate, store: NotebookStore = Depends(notebook)):
     with errors():

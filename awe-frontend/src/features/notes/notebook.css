@@ -168,3 +168,8 @@
 .note-json-tab .note-json-save-status { flex:1; color:var(--awe-muted, #9399b2); font-size:11px; }
 .note-json-tab .notebook-json-document { border:0; border-radius:0; }
 .note-json-tab button { font-size:11px; }
+.notebook-attachment-list { display: grid; gap: 6px; max-height: 220px; overflow: auto; }
+.notebook-attachment-list button { display: flex; justify-content: space-between; gap: 12px; text-align: left; }
+.notebook-attachment-list button[aria-pressed="true"] { outline: 1px solid var(--awe-accent, #89b4fa); }
+.notebook-attachment-details { margin-top: 16px; overflow-wrap: anywhere; }
+.notebook-attachment-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

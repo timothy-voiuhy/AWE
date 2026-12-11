@@ -15,6 +15,7 @@ export interface NoteInput {
 }
 export interface Attachment { id: string; name: string; path: string; media_type: string; size: number; created_at: string; updated_at?: string }
 export interface JsonAttachmentDocument { attachment: Attachment; content: string; revision: string }
+export interface AttachmentMetadata { attachment: Attachment; revision: string; references: Array<{ id: string; title: string; path: string; deleted_at: string | null }> }
 export interface NotebookIndex { notes: NoteSummary[]; folders: string[]; attachments: Attachment[]; templates: Array<{ id: string; title: string }> }
 export interface NoteVersion { revision: string; title: string; folder: string; updated_at: string }
 export const notebookKey = (projectId: string) => ['projects', projectId, 'notebook'] as const
@@ -41,6 +42,8 @@ export const notesApi = {
   upload: (project: string, file: File) => { const data = new FormData(); data.set('upload', file); return request<Attachment>(`${base(project)}/attachments`, { method: 'POST', body: data }) },
   import: (project: string, file: File, folder: string) => { const data = new FormData(); data.set('upload', file); data.set('folder', folder); return request<Note>(`${base(project)}/import`, { method: 'POST', body: data }) },
   jsonAttachment: (project: string, id: string) => request<JsonAttachmentDocument>(`${base(project)}/attachments/${id}/json`),
+  attachmentMetadata: (project: string, id: string) => request<AttachmentMetadata>(`${base(project)}/attachments/${id}/metadata`),
+  deleteAttachment: (project: string, id: string, revision: string, force = false) => request<void>(`${base(project)}/attachments/${id}?revision=${encodeURIComponent(revision)}&force=${force}`, { method: 'DELETE' }),
   saveJsonAttachment: (project: string, id: string, content: string, revision: string) => request<JsonAttachmentDocument>(`${base(project)}/attachments/${id}/json`, { method: 'PUT', body: JSON.stringify({ content, expected_revision: revision }) }),
   attachmentUrl: (project: string, attachment: Attachment) => `/api/v1${base(project)}/attachments/${attachment.id}`,
   download: async (project: string, note?: NoteSummary | Note) => {
