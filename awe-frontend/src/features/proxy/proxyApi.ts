@@ -2,6 +2,7 @@ import { request, type TrafficEntry } from '../../api/client'
 
 export interface ProxySettings {
   paused: boolean; capture_enabled: boolean; capture_patterns: string[]
+  intercept_in_scope_only?: boolean; intercept_project_id?: string;
   intercept_enabled: boolean; intercept_patterns: string[]; log_level: string
 }
 export interface ProxyStatus {

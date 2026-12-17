@@ -1,0 +1,26 @@
+.route-content > .service-networks-page { height: var(--awe-vh, 100dvh); min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; }
+.service-networks-header, .service-networks-header > div:last-child, .service-network-card > header, .service-network-card > footer, .service-network-dialog > header, .service-network-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.service-networks-header { flex-wrap: wrap; }
+.service-networks-header h1 { margin: 0; font-size: 19px; }
+.service-networks-header span, .service-network-card footer, .service-network-dialog small { color: var(--awe-muted); font-size: 11px; }
+.service-network-list { min-height: 0; overflow: auto; overscroll-behavior: contain; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); align-content: start; gap: 12px; padding-bottom: 14px; }
+.service-network-card { padding: 14px; background: var(--awe-panel); border: 1px solid var(--awe-border); border-radius: 6px; min-width: 0; }
+.service-network-card header > a { color: var(--awe-text); font-weight: 600; overflow-wrap: anywhere; }
+.service-network-card p { color: var(--awe-muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.service-network-hosts, .service-network-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0; }
+.service-network-hosts code, .service-network-tags span { background: var(--awe-raised); padding: 3px 6px; border-radius: 3px; font-size: 11px; overflow-wrap: anywhere; }
+.service-network-card footer { margin-top: 12px; font-size: 10px; }
+.service-networks-empty { grid-column: 1/-1; padding: 40px 12px; text-align: center; color: var(--awe-muted); }
+.service-network-dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(var(--awe-vh, 100dvh) - 32px); padding: 0; overflow: auto; color: var(--awe-text); background: var(--awe-panel); border: 1px solid var(--awe-border); border-radius: 7px; }
+.service-network-dialog > header { position: sticky; top: 0; padding: 14px 18px; background: var(--awe-panel); border-bottom: 1px solid var(--awe-border); z-index: 1; }
+.service-network-dialog h2 { font-size: 16px; margin: 0; }
+.service-network-dialog > form, .service-network-added { display: grid; gap: 13px; padding: 18px; }
+.service-network-dialog form > label { display: grid; gap: 5px; font-size: 12px; }
+.service-network-dialog textarea { min-height: 64px; resize: vertical; }
+.service-network-dialog .service-network-checks { display: grid; gap: 9px; }
+.service-network-checks > label { display: flex; align-items: center; justify-content: flex-start; gap: 9px; font-size: 12px; }
+.service-network-checks input { flex: none; width: 14px; height: 14px; margin: 0; }
+.service-network-dialog footer { justify-content: flex-end; padding-top: 8px; }
+.service-network-exclusions { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; align-items: center; }
+.graph-service-membership { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; color: var(--awe-muted); font-size: 11px; }
+@media (max-width: 600px) { .service-networks-header > div:last-child { flex-wrap: wrap; } }

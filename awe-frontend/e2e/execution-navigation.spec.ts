@@ -80,5 +80,6 @@ test('Results keeps historical session names and records accessible after Pipeli
   const sessions = page.getByLabel('Result session', { exact: true })
   await expect(sessions.locator('option[value="historical"]')).toContainText('Historical Quick Recon')
   await sessions.selectOption('historical')
+  await page.getByRole('button', { name: /Subdomain Enum/ }).click()
   await expect(page.locator('.result-data-table')).toContainText('api.example.test')
 })

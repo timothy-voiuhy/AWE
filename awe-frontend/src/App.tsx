@@ -1,7 +1,10 @@
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useRef, useState, type TouchEvent } from 'react'
+import { RouteContent } from './features/navigation/RouteContent'
+import { NavigationOwner } from './features/navigation/useNavigationState'
 import { Spinner } from './components/Spinner'
+import { NavActivityIndicator, type NavActivityKind } from './features/navigation/NavActivityIndicator'
 
 import { api } from './api/client'
 import { saveSettings, useAppSettings } from './features/settings/preferences'
@@ -37,6 +40,7 @@ import { RunWorkspace } from './features/operations/RunWorkspace'
 // cytoscape) stay out of the main bundle until the route is visited.
 const AppSettingsPage = lazy(() => import('./features/settings/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const CrawlerPage = lazy(() => import('./features/crawler/CrawlerPage').then(m => ({ default: m.CrawlerPage })))
+const StaticAnalysisPage = lazy(() => import('./features/static-analysis/StaticAnalysisPage').then(m => ({ default: m.StaticAnalysisPage })))
 const ProxyPage = lazy(() => import('./features/proxy/ProxyPage'))
 const ComparerPage = lazy(() => import('./features/utilities/ComparerPage').then(m => ({ default: m.ComparerPage })))
 const DecoderPage = lazy(() => import('./features/utilities/DecoderPage').then(m => ({ default: m.DecoderPage })))
@@ -44,6 +48,7 @@ const BrowserPage = lazy(() => import('./features/browser/BrowserPage').then(m =
 const TerminalPage = lazy(() => import('./features/terminal/TerminalPage').then(m => ({ default: m.TerminalPage })))
 const SessionWorkspace = lazy(() => import('./features/terminal/SessionWorkspace').then(m => ({ default: m.SessionWorkspace })))
 const NetworkGraphPage = lazy(() => import('./features/network/NetworkGraphPage').then(m => ({ default: m.NetworkGraphPage })))
+const ServiceNetworksPage = lazy(() => import('./features/network/ServiceNetworksPage').then(m => ({ default: m.ServiceNetworksPage })))
 const ModelsPage = lazy(() => import('./features/models/ModelsPage').then(m => ({ default: m.ModelsPage })))
 const CoveragePage = lazy(() => import('./features/network/CoveragePage').then(m => ({ default: m.CoveragePage })))
 const McpPage = lazy(() => import('./features/integrations/McpPage').then(m => ({ default: m.McpPage })))
@@ -54,6 +59,7 @@ type WorkspaceNavItem = {
   glyph: string
   icon?: string
   children?: WorkspaceNavItem[]
+  activity?: NavActivityKind
 }
 
 const workspaceNav = [
@@ -67,8 +73,10 @@ const workspaceNav = [
   { path: '/reports', label: 'Reports', glyph: '▧', icon: '/assets/icons/notes.png' },
   { path: '/history', label: 'History', glyph: '⊟', icon: '/assets/icons/http.png' },
   { path: '/crawler', label: 'Crawler', glyph: '⌘' },
+  { path: '/static-analysis', label: 'Static analysis', glyph: '⌕', activity: 'static-analysis' },
   { path: '/sitemap', label: 'Site Map', glyph: '◫', icon: '/assets/icons/sitemap.png' },
   { path: '/network', label: 'Network', glyph: '⊗', icon: '/assets/icons/network.png', children: [
+    { path: '/network/services', label: 'Service networks', glyph: '◇' },
     { path: '/runs', label: 'Tool runs', glyph: '▤', icon: '/assets/icons/docker.png' },
     { path: '/network/logs', label: 'Logs', glyph: '▤', icon: '/assets/icons/http.png' },
     { path: '/network/evidence', label: 'Evidence', glyph: '◈', icon: '/assets/icons/results.png' },
@@ -77,8 +85,8 @@ const workspaceNav = [
   { path: '/repeater', label: 'Repeater', glyph: '↻', icon: '/assets/icons/repeater.png' },
   { path: '/intruder', label: 'Intruder', glyph: '⚡', icon: '/assets/icons/intruder.png' },
   { path: '/intercept', label: 'Intercept', glyph: '⏸', icon: '/assets/icons/intercept.png' },
-  { path: '/websockets', label: 'WebSockets', glyph: '⇆', icon: '/assets/icons/websocket.png' },
-  { path: '/sse', label: 'SSE', glyph: '⇢' },
+  { path: '/websockets', label: 'WebSockets', glyph: '⇆', icon: '/assets/icons/websocket.png', activity: 'websockets' },
+  { path: '/sse', label: 'SSE', glyph: '⇢', activity: 'sse' },
   { path: '/jwt', label: 'JWT', glyph: '⚿', icon: '/assets/icons/jwt.png' },
   { path: '/graphql', label: 'GraphQL', glyph: '⬡', icon: '/assets/icons/graphql.png' },
   { path: '/vault', label: 'Vault', glyph: '⛁', icon: '/assets/icons/notes.png' },
@@ -158,7 +166,7 @@ export function App() {
   if (session.isError) return <LoginPage />
 
   return (
-    <div className={`app-shell ${sidebarCollapsed ? 'shell-collapsed' : ''}`}>
+    <NavigationOwner.Provider value={session.data?.username || ''}><div className={`app-shell ${sidebarCollapsed ? 'shell-collapsed' : ''}`}>
       {!sidebarOpen && <div
         className="sidebar-swipe-zone"
         aria-hidden="true"
@@ -181,12 +189,12 @@ export function App() {
           <NavLink onClick={() => setSidebarOpen(false)} title="Docker" className={({ isActive }) => isActive ? 'active' : ''} to="/docker"><img src="/assets/icons/docker.png" alt="" /><em>Docker</em></NavLink>
           <NavLink onClick={() => setSidebarOpen(false)} title="Settings" className={({ isActive }) => isActive ? 'active' : ''} to="/settings"><img src="/assets/icons/settings-512.png" alt="" /><em>Settings</em></NavLink>
           <NavLink onClick={() => setSidebarOpen(false)} title="MCP & agents" className={({ isActive }) => isActive ? 'active' : ''} to="/integrations"><span aria-hidden="true">⌘</span><em>MCP & agents</em></NavLink>
-          {projectId && <div className="workspace-nav"><small>Workspace</small>{workspaceNav.map((item) => <div className={item.children ? 'nav-group' : undefined} key={item.label}><NavLink onClick={() => setSidebarOpen(false)} title={item.label} end={!item.path} className={({ isActive }) => isActive ? 'active' : ''} to={`/projects/${projectId}${item.path}`}>{item.icon ? <img src={item.icon} alt="" /> : <span>{item.glyph}</span>}<em>{item.label}</em></NavLink>{item.children && <div className="nav-children">{item.children.map((child) => <NavLink onClick={() => setSidebarOpen(false)} title={child.label} className={({ isActive }) => isActive ? 'active' : ''} to={`/projects/${projectId}${child.path}`} key={child.label}>{child.icon ? <img src={child.icon} alt="" /> : <span>{child.glyph}</span>}<em>{child.label}</em></NavLink>)}</div>}</div>)}</div>}
+          {projectId && <div className="workspace-nav"><small>Workspace</small>{workspaceNav.map((item) => <div className={item.children ? 'nav-group' : undefined} key={item.label}><NavLink onClick={() => setSidebarOpen(false)} title={item.label} aria-label={item.label} aria-describedby={item.activity ? `nav-activity-${item.activity}-${projectId}` : undefined} end={!item.path} className={({ isActive }) => isActive ? 'active' : ''} to={`/projects/${projectId}${item.path}`}>{item.activity && <NavActivityIndicator projectId={projectId} kind={item.activity} />}{item.icon ? <img src={item.icon} alt="" /> : <span>{item.glyph}</span>}<em>{item.label}</em></NavLink>{item.children && <div className="nav-children">{item.children.map((child) => <NavLink onClick={() => setSidebarOpen(false)} title={child.label} className={({ isActive }) => isActive ? 'active' : ''} to={`/projects/${projectId}${child.path}`} key={child.label}>{child.icon ? <img src={child.icon} alt="" /> : <span>{child.glyph}</span>}<em>{child.label}</em></NavLink>)}</div>}</div>)}</div>}
         </nav>
         <button className="logout-button" title="Sign out" onClick={() => logout.mutate()}><span>⇥</span><em>Sign out</em></button>
         <small>Attack Workspace Environment</small>
       </aside>
-      <div className="route-content">
+      <RouteContent key={location.pathname} route={location.pathname} restore={!new URLSearchParams(location.search).has('reveal') && !location.state?.revealRequest}>
       <Suspense fallback={<div className="route-loading"><Spinner label="Loading…" /></div>}>
       <Routes>
         <Route path="/integrations" element={<McpPage />} />
@@ -210,8 +218,10 @@ export function App() {
         <Route path="/projects/:projectId/history" element={<HttpHistoryPage />} />
         <Route path="/projects/:projectId/models" element={<ModelsPage />} />
         <Route path="/projects/:projectId/crawler" element={<CrawlerPage />} />
+        <Route path="/projects/:projectId/static-analysis" element={<StaticAnalysisPage />} />
         <Route path="/projects/:projectId/sitemap" element={<SiteMapPage />} />
         <Route path="/projects/:projectId/network" element={<NetworkGraphPage />} />
+        <Route path="/projects/:projectId/network/services" element={<ServiceNetworksPage />} />
         <Route path="/projects/:projectId/transforms" element={<NetworkTransformsPage />} />
         <Route path="/projects/:projectId/network/transforms" element={<LegacyTransformsRedirect />} />
         <Route path="/projects/:projectId/network/coverage" element={<CoveragePage />} />
@@ -238,7 +248,7 @@ export function App() {
         <Route path="*" element={<Navigate to="/projects" replace />} />
       </Routes>
       </Suspense>
-      </div>
-    </div>
+      </RouteContent>
+    </div></NavigationOwner.Provider>
   )
 }

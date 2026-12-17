@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 import { api, type PreflightReport } from '../../api/client'
 import './image-filters.css'
 
-export function useExecutionPreflight(projectId: string, transformId: string, toolKey: string, enabled = true) {
-  return useQuery({ queryKey: ['execution-preflight', projectId, transformId, toolKey], queryFn: () => transformId ? api.transformPreflight(projectId, transformId) : api.toolPreflight(toolKey), enabled: enabled && Boolean(transformId || toolKey), staleTime: 0, retry: false })
+export function useExecutionPreflight(projectId: string, transformId: string, toolKey: string, enabled = true, input?: {investigationId: string; selection: string}) {
+  return useQuery({ queryKey: ['execution-preflight', projectId, transformId, toolKey, input?.investigationId, input?.selection], queryFn: () => transformId ? api.transformPreflight(projectId, transformId, input) : api.toolPreflight(toolKey), enabled: enabled && Boolean(transformId || toolKey), staleTime: 0, retry: false })
 }
 
 export function ExecutionPreflight({ projectId, report, pending, error, onRecheck }: { projectId: string; report?: PreflightReport; pending: boolean; error?: Error | null; onRecheck: () => void }) {

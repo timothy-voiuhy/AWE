@@ -141,8 +141,18 @@ def tool_preflight(keys, service) -> dict:
     return {"ready": bool(checks) and all(item["ready"] for item in checks), "tools": checks}
 
 
-def transform_preflight(transform, service) -> dict:
-    keys = [key for stage in transform.stages for key in stage.tool_keys] if transform.stages else [transform.tool_key]
+def transform_preflight(transform, service, input_values=None) -> dict:
+    if transform.stages:
+        keys = []
+        for stage in transform.stages:
+            if getattr(stage, 'input_mode', 'all') == 'hosts_without_urls' and getattr(stage, 'input_source', 'seed') == 'seed' and input_values:
+                from containers.target_inputs import partition_http_inputs
+                _, hosts = partition_http_inputs(input_values)
+                if not hosts:
+                    continue
+            keys.extend(stage.tool_keys)
+    else:
+        keys = [transform.tool_key]
     return tool_preflight(keys, service)
 
 

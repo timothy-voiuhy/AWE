@@ -909,7 +909,7 @@
       "permission": "execute",
       "global_only": true,
       "stateless": false,
-      "schema_sha256": "7872ff29e795bf861839027662001e942045277cca98e504301fda8e094713a7"
+      "schema_sha256": "ccd38452a82b4ed0cb207758e2ae9671860cfbd191508b79eb424814eaaffe0a"
     },
     {
       "name": "awe.intercept.list_pending_intercepts",
@@ -1152,6 +1152,16 @@
       "schema_sha256": "ea7bdabbd49f664b9d6cbe771f537460a18581868f51f5fed73a611c9eb42354"
     },
     {
+      "name": "awe.network.add_service_selection",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/service-networks/{network_id}/selection",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0dd854436e94bde0454ea606a443b2bcfa41002fdcfd85267d2683247381ca3e"
+    },
+    {
       "name": "awe.network.create_graph_entity",
       "module": "network",
       "method": "POST",
@@ -1180,6 +1190,16 @@
       "global_only": false,
       "stateless": false,
       "schema_sha256": "6d5eea2f8397da5be617653393b215ad122d8b307722677b16d940dbd7e4126b"
+    },
+    {
+      "name": "awe.network.create_service_network",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/service-networks",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "84c2eae8444ef09b0f023a8780a70f8ef18307df5d3ad35a96637ae2e576bf9a"
     },
     {
       "name": "awe.network.delete_graph_entity",
@@ -1212,6 +1232,36 @@
       "schema_sha256": "78549cc1d6a8e3e9a6f31d927c858fc4536ac7443d5687263676cc8bfcdf5bf6"
     },
     {
+      "name": "awe.network.delete_service_network",
+      "module": "network",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/service-networks/{network_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "80b3eb567c3983c5ea598d6b2275f69cfb7889dac5b9086bcf2412e82a49f043"
+    },
+    {
+      "name": "awe.network.duplicate_service_network",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/service-networks/{network_id}/duplicate",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "ebccd2a2851681dc347a971419a59c63828f171b6225d385e99435eef5582752"
+    },
+    {
+      "name": "awe.network.export_service_network",
+      "module": "network",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/service-networks/{network_id}/export",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "ebccd2a2851681dc347a971419a59c63828f171b6225d385e99435eef5582752"
+    },
+    {
       "name": "awe.network.get_investigation_graph",
       "module": "network",
       "method": "GET",
@@ -1232,6 +1282,36 @@
       "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
     },
     {
+      "name": "awe.network.get_service_network",
+      "module": "network",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/service-networks/{network_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "ebccd2a2851681dc347a971419a59c63828f171b6225d385e99435eef5582752"
+    },
+    {
+      "name": "awe.network.import_service_network",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/service-networks/import",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "1c87f0fcb641568e28fa90df623dc0096db13f39f892d6c9f45837dd166c4939"
+    },
+    {
+      "name": "awe.network.ingest_service_network",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/service-networks/{network_id}/ingest",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "5a8d8cdf9b3e3be02b44e4bc1d7b8447cb4aee5491a20fc797ab4012c17f31ab"
+    },
+    {
       "name": "awe.network.list_investigations",
       "module": "network",
       "method": "GET",
@@ -1240,6 +1320,26 @@
       "global_only": false,
       "stateless": false,
       "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.network.list_service_networks",
+      "module": "network",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/service-networks",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.network.mark_service_entry_points",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/service-networks/{network_id}/entry-points",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "7809d1d362f7f2e5d311cd693983c93b92e785a6b78a311ac7f4f034e1fb819c"
     },
     {
       "name": "awe.network.merge_graph_entity",
@@ -1262,6 +1362,16 @@
       "schema_sha256": "a2ae4fd74730f56a785f624cba559d48a7de24c2356ad628597c607519fd7873"
     },
     {
+      "name": "awe.network.selection_preflight",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/selection/preflight",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "5c16557d12ae1abba25d26e4497a084e719dc02b3c4de90c18ef4df9eb0a6975"
+    },
+    {
       "name": "awe.network.update_graph_identity",
       "module": "network",
       "method": "PUT",
@@ -1270,6 +1380,26 @@
       "global_only": false,
       "stateless": false,
       "schema_sha256": "2902bb5a35cf66cd7b6df6d987dceaf23aab717e6c304fde1dc1430fcceb08e4"
+    },
+    {
+      "name": "awe.network.update_service_members",
+      "module": "network",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/service-networks/{network_id}/members",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "a6b7aaed807ee84b9906084e1984c534a00e66dddc485ea9d3349a3f4f354a9d"
+    },
+    {
+      "name": "awe.network.update_service_network",
+      "module": "network",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/service-networks/{network_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "b87122ebb5773c7ab529c4281caa5b25d18ee37a12d3bff8a2c2239bc3a1ec80"
     },
     {
       "name": "awe.notebook.attachment",
@@ -2132,6 +2262,126 @@
       "schema_sha256": "80de7d7685346ed7952e4e6368a35e57eec6331dc5f1f7e2317532fc7de76622"
     },
     {
+      "name": "awe.static-analysis.clear",
+      "module": "static-analysis",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/static-analysis/findings",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.static-analysis.evidence",
+      "module": "static-analysis",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/static-analysis/findings/{identifier}/evidence",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "20d4a9293dada35904c16ab2659cdd5b6f719eab422bd70c274057704f6399f3"
+    },
+    {
+      "name": "awe.static-analysis.export",
+      "module": "static-analysis",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/static-analysis/export",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "4bb4d6ed159ae0e3fd1cc9d96272fdc8d613dfce44fe205e263cc5755d77440d"
+    },
+    {
+      "name": "awe.static-analysis.finding",
+      "module": "static-analysis",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/static-analysis/findings/{identifier}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "20d4a9293dada35904c16ab2659cdd5b6f719eab422bd70c274057704f6399f3"
+    },
+    {
+      "name": "awe.static-analysis.findings",
+      "module": "static-analysis",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/static-analysis/findings",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "c388e871656baff62898a2afb294e636fcbb2df80acbe614505c05eb9a191a4d"
+    },
+    {
+      "name": "awe.static-analysis.ingest_technology_outputs",
+      "module": "static-analysis",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/static-analysis/technology-outputs",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "83aa93faf57fac0240e89273fbb9be237b47d0b3662145fe05c3f315f23de018"
+    },
+    {
+      "name": "awe.static-analysis.reanalyze",
+      "module": "static-analysis",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/static-analysis/reanalyze",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.static-analysis.review",
+      "module": "static-analysis",
+      "method": "PATCH",
+      "path": "/api/v1/projects/{project_id}/static-analysis/findings/{identifier}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "670ec26a3163eed66211c331cd5005a76a585d2da5ac8de2a932fbaf0c59a0ea"
+    },
+    {
+      "name": "awe.static-analysis.settings",
+      "module": "static-analysis",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/static-analysis/settings",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0f7174391fa6d6020f938e6bf17b7145c54a7fc1903572d4b4570ebf50e3bfef"
+    },
+    {
+      "name": "awe.static-analysis.status",
+      "module": "static-analysis",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/static-analysis/status",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.static-analysis.technology_outputs",
+      "module": "static-analysis",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/static-analysis/technology-outputs",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "5a41c98938e7092608cda4966034f72e79284060f05d45e43260b55b5ea26033"
+    },
+    {
+      "name": "awe.static-analysis.technology_providers",
+      "module": "static-analysis",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/static-analysis/technology-providers",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
       "name": "awe.system.clear_all_proxy_traffic",
       "module": "system",
       "method": "DELETE",
@@ -2349,7 +2599,7 @@
       "permission": "read",
       "global_only": false,
       "stateless": false,
-      "schema_sha256": "c9c43c6b355403b05f8983d8faec09033f8fec267ec67fbc1123bdd04cc34e47"
+      "schema_sha256": "27a3e0f33bfd16d3a1c8cf9be4ce9322acc8cbed977033129593636fe15c5bc7"
     },
     {
       "name": "awe.transforms.list_graph_transform_jobs",
@@ -2389,7 +2639,7 @@
       "permission": "execute",
       "global_only": false,
       "stateless": false,
-      "schema_sha256": "5d7d6aa15ed070c2d7c892584489042edfaf500f2308750085a80eeb937c7cee"
+      "schema_sha256": "4cf7623d9158aad3651e9804c2b455b95479f91dc32ab616db22865f67dee5a2"
     },
     {
       "name": "awe.transforms.start_graph_transform",
@@ -2399,7 +2649,17 @@
       "permission": "execute",
       "global_only": false,
       "stateless": false,
-      "schema_sha256": "f9d28fc883a6a34349dd60e13cfd21ed34f5d8d772f79e09681045fd76fd1e83"
+      "schema_sha256": "ccb55aac3201cb4529c5afe88a80ea845cef05fa43718e056402980c7886e188"
+    },
+    {
+      "name": "awe.transforms.start_selection_transform",
+      "module": "transforms",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/selection/transforms",
+      "permission": "execute",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "5c16557d12ae1abba25d26e4497a084e719dc02b3c4de90c18ef4df9eb0a6975"
     },
     {
       "name": "awe.vault.create_vault_category",

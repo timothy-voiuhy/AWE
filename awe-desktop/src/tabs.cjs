@@ -60,10 +60,24 @@ class Tabs {
       if (fs.existsSync(cookieFile)) {
         const saved = JSON.parse(fs.readFileSync(cookieFile))
         const cookies = saved.encrypted ? JSON.parse((await safeStorage.decryptStringAsync(Buffer.from(saved.data, 'base64'))).result) : saved.cookies
+        // Chromium may already have a newer persistent cookie. Snapshots only
+        // fill missing cookies; never replace the profile's current values.
+        const identity = cookie => JSON.stringify([cookie.name, cookie.domain, cookie.path])
+        const existing = new Set((await ses.cookies.get({})).map(identity))
+        let skipped = 0
         for (const cookie of cookies) {
-          await ses.cookies.set({ url: `${cookie.secure ? 'https' : 'http'}://${cookie.domain.replace(/^\./, '')}${cookie.path}`, name: cookie.name, value: cookie.value, path: cookie.path, secure: cookie.secure, httpOnly: cookie.httpOnly, sameSite: cookie.sameSite,
-            ...(!cookie.hostOnly ? { domain: cookie.domain } : {}) })
+          try {
+            if (existing.has(identity(cookie))) continue
+            await ses.cookies.set({ url: `${cookie.secure ? 'https' : 'http'}://${cookie.domain.replace(/^\./, '')}${cookie.path}`, name: cookie.name, value: cookie.value, path: cookie.path, secure: cookie.secure, httpOnly: cookie.httpOnly, sameSite: cookie.sameSite,
+              ...(!cookie.hostOnly ? { domain: cookie.domain } : {}) })
+            existing.add(identity(cookie))
+          } catch {
+            // A stale HTTP cookie can conflict with a Secure cookie at another
+            // path/domain. Keep Chromium's protection and continue restoring.
+            skipped++
+          }
         }
+        if (skipped) console.warn(`[AWE browser] Skipped ${skipped} rejected saved cookie(s); browser startup will continue.`)
       }
       const persist = () => {
         const pending = (this.cookieWrites.get(key) || Promise.resolve()).catch(() => {}).then(async () => {

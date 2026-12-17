@@ -5,10 +5,14 @@ order: 56
 ---
 # Native vulnerability validation transforms
 
-The native suite adds 29 graph transforms backed by one `awe/validation:1` Docker
-image. Open **Transforms → ⋮ → Coverage matrix** to compare tested detectors,
+The native suite includes 29 shared-image transforms backed by `awe/validation:1`
+and the dedicated `403 bypasser` transform backed by `awe/403-bypasser:1`.
+Open **Transforms → ⋮ → Coverage matrix** to compare tested detectors,
 existing scanner adapters, and material gaps. A tested detector is not a promise
 that every application vulnerability in its family will be found.
+
+For access-denied resources, see the **403 bypasser** guide. It has its own
+request budget, seven probe families, control/repeat checks, and report format.
 
 ## Run a check
 

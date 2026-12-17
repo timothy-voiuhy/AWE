@@ -7,9 +7,10 @@ from pydantic import BaseModel, Field
 from pymongo.errors import PyMongoError
 
 from ..config import Settings, get_settings
+from ..projects import ProjectNotFoundError, ProjectStore
 from ..repositories import LegacyRepositoryFactory
 from ..testing_services import ProxyControlService
-from .dependencies import get_repository_factory
+from .dependencies import get_repository_factory, get_project_store
 from .traffic_helpers import _traffic_entry, _traffic_summary
 
 router = APIRouter(prefix="/proxy", tags=["proxy"])
@@ -36,8 +37,23 @@ def status(settings: Settings = Depends(get_settings)) -> dict:
 
 
 @router.patch("/settings")
-def update_settings(payload: dict, settings: Settings = Depends(get_settings)) -> dict:
-    return {"online": True, **_call(settings, "update_settings", settings=payload)}
+def update_settings(payload: dict, settings: Settings = Depends(get_settings), store: ProjectStore = Depends(get_project_store)) -> dict:
+    if 'intercept_project_directory' in payload:
+        raise HTTPException(400, 'Project directories are resolved by AWE')
+    patch = dict(payload)
+    if 'intercept_project_id' in patch:
+        identity = patch['intercept_project_id']
+        if not isinstance(identity, str) or len(identity) > 200:
+            raise HTTPException(400, 'Invalid interception project')
+        if identity:
+            try:
+                store.get(identity)
+                patch['intercept_project_directory'] = str(store.project_dir(identity).resolve())
+            except ProjectNotFoundError as exc:
+                raise HTTPException(404, 'Project not found') from exc
+        else:
+            patch['intercept_project_directory'] = ''
+    return {"online": True, **_call(settings, "update_settings", settings=patch)}
 
 
 @router.get("/logs")

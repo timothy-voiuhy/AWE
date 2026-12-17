@@ -190,6 +190,7 @@ class DockerOperationManager:
 
     @staticmethod
     def _checkpoint_signature(key: str, stages: list[dict], params: dict) -> str:
+        stages = [{name: value for name, value in stage.items() if name != 'input_mode' or value != 'all'} for stage in stages]
         payload = json.dumps({"key": key, "stages": stages, "params": params}, sort_keys=True, default=str)
         return hashlib.sha256(payload.encode()).hexdigest()
 
@@ -360,6 +361,16 @@ class DockerOperationManager:
         self._register_output(oid, output_dir)
         self._running(oid)
         try:
+            if oid in self._outputs:
+                from containers.tool_registry import TOOL_REGISTRY
+                private = set()
+                for stage in stages:
+                    for tool_key in stage.get('tool_keys', []):
+                        tool = TOOL_REGISTRY.get(tool_key)
+                        if tool:
+                            private.update(tool.credential_fields)
+                            private.update(str(spec['key']) for spec in tool.param_spec() if spec.get('type') == 'secret' or spec.get('sensitive'))
+                self._outputs[oid].update(secret_parameter_keys=sorted(private))
             output_dir.mkdir(parents=True, exist_ok=True)
             signature = self._checkpoint_signature(key, stages, params)
             completed = self._completed_units(output_dir, signature) if resume else set()
@@ -379,8 +390,30 @@ class DockerOperationManager:
                 self._log(oid, f"[{name}] Starting {len(tool_keys)} tool(s)")
                 input_dir = None
                 stage_params = {**params, **(stage.get("parameters") or {})}
-                if stage.get("input_source") == "previous":
-                    values = sorted({value for result in previous for value in self._result_values(result)})
+                supplied_urls = []
+                if stage.get('input_mode') == 'hosts_without_urls':
+                    from containers.target_inputs import partition_http_inputs
+                    values = (seed_values or []) if stage.get('input_source') != 'previous' else self._handoff_values(previous, ['awe_403_bypass'])
+                    supplied_urls, unprobed = partition_http_inputs(values)
+                    if not unprobed:
+                        from containers.results.models import LiveHost
+                        previous = [LiveHost(url=url) for url in supplied_urls]
+                        source_map = self._source_map(previous)
+                        skipped = {f'{index}:{tool_index}:{tool_key}' for tool_index, tool_key in enumerate(tool_keys)}
+                        completed.update(skipped)
+                        self._save_checkpoint(output_dir, signature, completed)
+                        with self._lock:
+                            self._items[oid].progress_completed = len(completed)
+                            self._persist_locked()
+                        self._log(oid, f'[{name}] Reusing {len(supplied_urls)} supplied URL(s); no host probe required')
+                        continue
+                    input_dir = output_dir / '_stage_inputs' / f'stage_{index + 1}'
+                    input_dir.mkdir(parents=True, exist_ok=True)
+                    (input_dir / 'input.txt').write_text('\n'.join(unprobed) + '\n', encoding='utf-8')
+                    stage_params['input_file'] = '/input/input.txt'
+                    self._log(oid, f'[{name}] Reusing {len(supplied_urls)} supplied URL(s); probing {len(unprobed)} remaining host(s)')
+                elif stage.get("input_source") == "previous":
+                    values = self._handoff_values(previous, tool_keys)
                     if not values:
                         self._log(oid, f"[{name}] No previous values to tunnel; skipping stage")
                         previous = []
@@ -388,11 +421,11 @@ class DockerOperationManager:
                     input_dir = output_dir / "_stage_inputs" / f"stage_{index + 1}"
                     input_dir.mkdir(parents=True, exist_ok=True)
                     (input_dir / "input.txt").write_text("\n".join(values) + "\n", encoding="utf-8")
-                    stage_params.setdefault("input_file", "/input/input.txt")
+                    stage_params['input_file'] = '/input/input.txt'
                     self._log(oid, f"[{name}] Tunneled {len(values)} value(s) through /input/input.txt")
                 elif seed_input_dir:
                     input_dir = seed_input_dir
-                    stage_params.setdefault("input_file", "/input/input.txt")
+                    stage_params['input_file'] = '/input/input.txt'
                     self._log(oid, f"[{name}] Using selected graph output through /input/input.txt")
                 stage_results: list = []
                 for tool_index, tool_key in enumerate(tool_keys):
@@ -426,7 +459,10 @@ class DockerOperationManager:
                             self._persist_locked()
                     self._attach_previous_sources(parsed, source_map)
                     stage_results.extend(parsed)
-                previous = self._merge_results(stage_results)
+                if supplied_urls:
+                    from containers.results.models import LiveHost
+                    stage_results.extend(LiveHost(url=url) for url in supplied_urls)
+                previous = self._merge_http_results(stage_results) if stage.get('input_mode') == 'hosts_without_urls' else self._merge_results(stage_results)
                 source_map = self._source_map(previous)
                 self._log(oid, f"[{name}] Produced {len(previous)} deduped result(s)")
             result = {"output_dir": str(output_dir), "parsed_count": len(previous), "stages": len(stages)}
@@ -461,6 +497,7 @@ class DockerOperationManager:
         environment["AWE_TRANSCRIPT_MAX_BYTES"] = str(get_settings().run_log_max_bytes)
         if oid in self._outputs:
             protected = set(tool.credential_fields) | {str(s.get("key")) for s in tool.param_spec() if s.get("type") == "secret"}
+            protected.update(self._outputs[oid].metadata().get('secret_parameter_keys', []))
             self._outputs[oid].update(artifact_paths=list(tool.artifact_paths), execution_kind=tool.execution_kind, output_channels=list(tool.output_channels), source_metadata=tool.source_metadata, parsing_status="pending" if "structured" in tool.output_channels else "not_requested", tool_key=key, image=tool.image, parameters={k: "[redacted]" if k in protected else v for k, v in params.items()})
         volumes = {
             str(self._docker_host_path(Path(source))): mount
@@ -587,6 +624,20 @@ class DockerOperationManager:
         values = [data.get("domain"), data.get("host"), data.get("url"), data.get("value"), data.get("name")]
         return [str(value).strip() for value in values if str(value or "").strip()]
 
+    def _handoff_values(self, results: list, tool_keys: list[str]) -> list[str]:
+        """Prefer a target field when the downstream tool declares a list contract."""
+        from containers.tool_registry import TOOL_REGISTRY
+        tool = TOOL_REGISTRY.get(tool_keys[0]) if len(tool_keys) == 1 else None
+        fields = tool.source_metadata.get('input_value_fields', []) if tool else []
+        if not fields:
+            return sorted({value for result in results for value in self._result_values(result)})
+        from containers.target_inputs import target_values
+        values = set()
+        for result in results:
+            data = self._result_data(result)
+            values.update(target_values(data))
+        return sorted(values)
+
     def _merge_results(self, results: list) -> list:
         merged: dict[str, object] = {}
         for result in results:
@@ -597,6 +648,21 @@ class DockerOperationManager:
                 merged[key].merge(result)
             else:
                 merged[key] = result
+        return list(merged.values())
+
+    def _merge_http_results(self, results: list) -> list:
+        """HTTP paths and query values are case-sensitive, including in mixed input."""
+        merged = {}
+        for result in results:
+            data = self._result_data(result)
+            url = data.get('url')
+            if not isinstance(url, str) or not url:
+                continue
+            if url not in merged:
+                merged[url] = result
+            elif hasattr(merged[url], 'add_source'):
+                for source in data.get('sources', []):
+                    merged[url].add_source(source)
         return list(merged.values())
 
     def _source_map(self, results: list) -> dict[str, set[str]]:

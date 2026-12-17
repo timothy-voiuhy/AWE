@@ -38,6 +38,35 @@ async function main(){
     await expect.poll(()=>app.evaluate(()=>global.extensionFixture.navigationCompleted)).toBe(true)
     assert.equal(await app.evaluate(()=>global.extensionFixture.tabs.rows.size),2)
     console.log('PASS: navigation completes in the foreground tab without creating a duplicate.')
+    // Keep the Google destination local while exercising the real renderer,
+    // IPC bridge, navigation policy, native view, and history.
+    await app.evaluate((_electron,id)=>{
+      const ses=global.extensionFixture.tabs.views.get(id).webContents.session
+      global.extensionFixture.addressRequests=[]
+      ses.protocol.handle('https',request=>{
+        global.extensionFixture.addressRequests.push(request.url)
+        return new Response('<!doctype html><title>Address navigation fixture</title>',{headers:{'Content-Type':'text/html'}})
+      })
+    },id)
+    const address=page.getByRole('textbox',{name:'Browser address'})
+    for(const [text,expected] of [
+      ['cats','https://www.google.com/search?q=cats'],
+      ['how does HTTP/3 work?','https://www.google.com/search?q=how+does+HTTP%2F3+work%3F'],
+      ['example.com/path','https://example.com/path'],
+    ]){
+      await address.fill(text);await address.press('Enter')
+      await expect.poll(()=>app.evaluate((_electron,id)=>global.extensionFixture.tabs.views.get(id).webContents.getURL(),id)).toBe(expected)
+      await expect(address).toHaveValue(expected)
+    }
+    assert.deepEqual(await app.evaluate(()=>global.extensionFixture.addressRequests),[
+      'https://www.google.com/search?q=cats',
+      'https://www.google.com/search?q=how+does+HTTP%2F3+work%3F',
+      'https://example.com/path',
+    ])
+    await app.evaluate((_electron,id)=>global.extensionFixture.tabs.views.get(id).webContents.sendInputEvent({type:'keyDown',keyCode:'l',modifiers:['control']}),id)
+    await expect(address).toBeFocused()
+    assert.deepEqual(await address.evaluate(input=>[input.selectionStart,input.selectionEnd]),[0,'https://example.com/path'.length])
+    console.log('PASS: typed words and sentences open Google Search, bare domains open directly, and Ctrl+L from the native page selects the address.')
   }finally{
     if(app){await app.evaluate(async()=>{const fixture=global.extensionFixture;fixture?.pendingImage?.end();await fixture?.tabs.shutdown()}).catch(()=>{});await app.close()}
     fs.rmSync(data,{recursive:true,force:true})

@@ -12,6 +12,8 @@ import { interfaceScale, useAppSettings } from '../settings/preferences'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import type { HttpMessageProps } from './HttpMessageView'
 import { readProjectNavigation } from '../../hooks/projectNavigation'
+import { CookieBreakdown } from './CookieBreakdown'
+import { parseMessageCookies } from './httpCookies'
 
 const editorTheme = EditorView.theme({
   '&': { height: '100%', color: '#cdd6f4', backgroundColor: '#0d121a' },
@@ -48,7 +50,7 @@ function jwtMarks(view: EditorView): DecorationSet {
   return Decoration.set(view.visibleRanges.flatMap(({ from, to }) => findJwts(view.state.sliceDoc(from, to)).map(jwt => Decoration.mark({ class: 'http-jwt-token', attributes: { title: 'JWT detected — hover or right-click to analyze' } }).range(from + jwt.from, from + jwt.to))), true)
 }
 
-export default function HttpMessageEditor({ value, onChange, bodyOnly = false, contentType = '', language, label = 'HTTP message', className = '' }: HttpMessageProps) {
+export default function HttpMessageEditor({ value, onChange, bodyOnly = false, headersOnly = false, contentType = '', language, label = 'HTTP message', className = '' }: HttpMessageProps) {
   const { projectId: routeProjectId = '' } = useParams(), navigate = useNavigate(), location = useLocation()
   const projectId = routeProjectId || readProjectNavigation(location.state)?.projectId || ''
   const preferences = useAppSettings()
@@ -57,6 +59,9 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, c
   const [preview, setPreview] = useState<{ source: string; format: BodyFormat; text: string }>()
   const [pretty, setPretty] = useState(false), [busy, setBusy] = useState(false), [notice, setNotice] = useState(''), [error, setError] = useState('')
   const [autoPretty, setAutoPretty] = useState(preferences.editor.pretty)
+  const [showCookies, setShowCookies] = useState(false)
+  const cookieInput = headersOnly ? 'headers' : 'message'
+  const cookieCount = useMemo(() => bodyOnly && !headersOnly ? 0 : parseMessageCookies(value, cookieInput).cookies.length, [value, cookieInput, bodyOnly, headersOnly])
   const [menu, setMenu] = useState<{ jwt?: DetectedJwt; selection: string; x: number; y: number }>()
   useEffect(() => setWrap(preferences.editor.wrap), [preferences.editor.wrap])
   useEffect(() => setNumbers(preferences.editor.lineNumbers), [preferences.editor.lineNumbers])
@@ -184,10 +189,10 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, c
   }
   return <section className={`http-message ${className}`} aria-label={`${label} viewer`}>
     <div className="http-message-toolbar" role="toolbar" aria-label={`${label} tools`}>
-      <div className="http-message-modes"><button type="button" aria-pressed={!isPretty} onClick={() => { setAutoPretty(false); setPretty(false) }}>Raw</button><button type="button" aria-pressed={isPretty} disabled={busy || !body.trim() || resolved === 'text'} onClick={() => { if (!autoPretty) setAutoPretty(true); else void showPretty() }}>{busy ? 'Formatting…' : 'Pretty'}</button></div>
+      <div className="http-message-modes"><button type="button" aria-pressed={!showCookies && !isPretty} onClick={() => { setShowCookies(false); setAutoPretty(false); setPretty(false) }}>Raw</button><button type="button" aria-pressed={!showCookies && isPretty} disabled={busy || !body.trim() || resolved === 'text'} onClick={() => { setShowCookies(false); if (!autoPretty) setAutoPretty(true); else void showPretty() }}>{busy ? 'Formatting…' : 'Pretty'}</button>{(!bodyOnly || headersOnly) && <button type="button" aria-pressed={showCookies} onClick={() => setShowCookies(true)}>Cookies {cookieCount}</button>}</div>
       <select aria-label={`${label} body format`} value={format} onChange={event => { setFormat(event.target.value as BodyFormat | 'auto'); setPretty(false); setError('') }}><option value="auto">Auto · {detected.toUpperCase()}</option>{bodyFormats.map(item => <option value={item} key={item}>{item === 'javascript' ? 'JavaScript' : item.toUpperCase()}</option>)}</select>
       <button type="button" aria-pressed={wrap} title="Wrap long lines" onClick={() => setWrap(value => !value)}>Wrap</button>
-      <button type="button" title="Find in message (Ctrl/Cmd+F)" onClick={() => { if (editor.current) { editor.current.focus(); openSearchPanel(editor.current) } }}>Find</button>
+      <button type="button" title="Find in message (Ctrl/Cmd+F)" onClick={() => { setShowCookies(false); requestAnimationFrame(() => { if (editor.current) { editor.current.focus(); openSearchPanel(editor.current) } }) }}>Find</button>
       <button type="button" title="Copy the displayed message" onClick={() => void copy(displayed)}>Copy</button>
       {tokens.length > 0 && <span className="http-message-jwt-actions"><OptionsMenu floating label={`${label} JWT actions`} trigger={<span>JWTs {tokens.length} ▾</span>}>{tokens.filter((jwt, index) => tokens.findIndex(other => other.token === jwt.token) === index).map((jwt, index) => <button type="button" key={index} onClick={() => callbacks.current.analyze(jwt)}>Analyze JWT{tokens.length > 1 ? ` ${index + 1}` : ''} · {String(jwt.header.alg)}</button>)}</OptionsMenu></span>}
       <OptionsMenu floating label={`${label} options`}><button type="button" onClick={() => setNumbers(value => !value)}>{numbers ? 'Hide' : 'Show'} line numbers</button><button type="button" onClick={() => callbacks.current.compare(value, 'left')}>Compare as original</button><button type="button" onClick={() => callbacks.current.compare(value, 'right')}>Compare as modified</button><button type="button" onClick={() => void copy(value)}>Copy raw message</button><button type="button" onClick={download}>Download raw {bodyOnly ? 'body' : 'message'}</button></OptionsMenu>
@@ -197,7 +202,8 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, c
     {previewChangesBody && onChange && <p className="http-message-note">Pretty preview · Apply formatted body to change the request.</p>}
     {error && <p className="http-message-error" role="alert">{error}</p>}
     {notice && <p className="http-message-note" role="status">{notice}</p>}
-    <div className="http-message-editor http-code" ref={host} />
+    <div className="http-message-editor http-code" ref={host} hidden={showCookies} />
+    {(!bodyOnly || headersOnly) && <CookieBreakdown hidden={!showCookies} value={value} input={cookieInput} label={label} onChange={onChange} copy={text => void copy(text)} />}
     {menu && createPortal(<div className="http-message-context-menu" ref={menuRef} role="menu" aria-label="Message actions" style={{ left: menu.x / interfaceScale(), top: menu.y / interfaceScale() }} onKeyDown={event => {
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
         event.preventDefault(); const items = [...menuRef.current!.querySelectorAll<HTMLButtonElement>('button')], current = items.indexOf(document.activeElement as HTMLButtonElement)

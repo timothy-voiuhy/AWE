@@ -24,6 +24,7 @@ import logging
 import re
 import threading
 import uuid
+from proxy._scope import ProjectScopeSource
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +36,9 @@ class InterceptGate:
         self._enabled: bool = False
         self._patterns: list[re.Pattern] = []   # empty = intercept ALL hosts
         self._lock = threading.Lock()
+        self._scope_only = False
+        self._project_id = ''
+        self._scope_source = None
 
         # Only accessed from asyncio loop — no lock needed
         self._pending:          dict[str, asyncio.Future] = {}
@@ -42,23 +46,41 @@ class InterceptGate:
 
     # ── control (may be called from any thread) ───────────────────────────────
 
-    def set_enabled(self, enabled: bool, patterns: list[str] = ()) -> None:
+    def set_enabled(self, enabled: bool, patterns: list[str] = (), *, in_scope_only: bool = False, project_id: str = '', project_directory: str = '') -> None:
         compiled = []
         for p in patterns:
             try:
                 compiled.append(re.compile(p, re.IGNORECASE))
             except re.error as exc:
                 log.warning("InterceptGate: bad pattern %r — %s", p, exc)
+        source = ProjectScopeSource(project_id, project_directory) if in_scope_only and project_id and project_directory else None
         with self._lock:
-            self._enabled  = enabled
+            self._enabled = enabled
             self._patterns = compiled
-        if not enabled:
-            for request_id, future in list(self._pending.items()):
-                request = self._pending_requests.get(request_id)
-                if request and not future.done():
-                    def forward(identifier=request_id, original=request):
-                        self.resolve(identifier, {"action": "forward", "headers": original["headers"], "body_b64": original["body_b64"]})
-                    future.get_loop().call_soon_threadsafe(forward)
+            self._scope_only = in_scope_only
+            self._project_id = project_id
+            self._scope_source = source
+        self._release_unmatched()
+
+    def _accepts(self, host, url, project_id=None):
+        with self._lock:
+            enabled, patterns = self._enabled, list(self._patterns)
+            scope_only, source, selected_project = self._scope_only, self._scope_source, self._project_id
+        if not enabled or (patterns and not any(pattern.search(host) for pattern in patterns)):
+            return False
+        if scope_only:
+            if project_id and project_id != selected_project:
+                return False
+            return source is not None and source.matches(url)
+        return True
+
+    def _release_unmatched(self):
+        for request_id, future in list(self._pending.items()):
+            request = self._pending_requests.get(request_id)
+            if request and not future.done() and not self._accepts(request['host'], request['url'], request.get('project_id')):
+                def forward(identifier=request_id, original=request):
+                    self.resolve(identifier, {'action': 'forward', 'headers': original['headers'], 'body_b64': original['body_b64']})
+                future.get_loop().call_soon_threadsafe(forward)
 
     def is_enabled(self) -> bool:
         with self._lock:
@@ -73,6 +95,7 @@ class InterceptGate:
         url:     str,
         headers: list[tuple[str, str]],
         body:    bytes,
+        project_id: str | None = None,
     ) -> dict:
         """
         Returns a decision dict:
@@ -82,14 +105,7 @@ class InterceptGate:
         If intercept is disabled or host is out of scope the function
         returns immediately without blocking.
         """
-        with self._lock:
-            enabled  = self._enabled
-            patterns = list(self._patterns)
-
-        if not enabled:
-            return _passthrough(headers, body)
-
-        if patterns and not any(p.search(host) for p in patterns):
+        if not self._accepts(host, url, project_id):
             return _passthrough(headers, body)
 
         req_id = uuid.uuid4().hex[:8]
@@ -99,6 +115,7 @@ class InterceptGate:
         self._pending[req_id] = fut
         self._pending_requests[req_id] = {
             "id":      req_id,
+            "project_id": project_id,
             "host":    host,
             "method":  method,
             "url":     url,
@@ -108,8 +125,18 @@ class InterceptGate:
         log.info("Intercept: pausing %s %s [%s]", method, url, req_id)
 
         try:
-            decision = await asyncio.wait_for(fut, timeout=_DEFAULT_TIMEOUT)
-            return decision
+            deadline = loop.time() + _DEFAULT_TIMEOUT
+            while True:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    raise asyncio.TimeoutError
+                try:
+                    return await asyncio.wait_for(asyncio.shield(fut), timeout=min(1.0, remaining))
+                except asyncio.TimeoutError:
+                    if not self._accepts(host, url, project_id):
+                        return _passthrough(headers, body)
+                    if loop.time() >= deadline:
+                        raise
         except asyncio.TimeoutError:
             log.info("Intercept: timeout on %s — auto-forwarding", req_id)
             return _passthrough(headers, body)
@@ -131,7 +158,8 @@ class InterceptGate:
 
     def list_pending(self) -> list[dict]:
         """Snapshot of requests currently waiting for a decision."""
-        return list(self._pending_requests.values())
+        self._release_unmatched()
+        return [request for request in self._pending_requests.values() if self._accepts(request['host'], request['url'], request.get('project_id'))]
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────

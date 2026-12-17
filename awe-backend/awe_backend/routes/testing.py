@@ -204,9 +204,18 @@ async def send_websocket_message(project_id: str, payload: WebSocketSendRequest,
 def configure_intercept(project_id: str, payload: InterceptConfig, store: ProjectStore = Depends(get_project_store), control: ProxyControlService = Depends(get_proxy_control)) -> None:
     try:
         store.project_dir(project_id)
-        control.set_intercept(payload.enabled, payload.patterns)
+        if payload.in_scope_only is None:
+            control.set_intercept(payload.enabled, payload.patterns)
+        else:
+            control.command('update_settings', settings={
+                'intercept_enabled': payload.enabled, 'intercept_patterns': payload.patterns,
+                'intercept_in_scope_only': payload.in_scope_only, 'intercept_project_id': project_id,
+                'intercept_project_directory': str(store.project_dir(project_id).resolve()),
+            })
     except ProjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Project not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ConnectionError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 

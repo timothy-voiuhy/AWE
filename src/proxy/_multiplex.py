@@ -116,7 +116,7 @@ async def exchange(handler, raw_headers, body, version, *, connection_project=No
             if handler._rules:
                 method, url, headers, body = handler._rules.apply_to_request(method, url, headers, body)
             if handler._intercept and handler._intercept.is_enabled():
-                decision = await handler._intercept.maybe_intercept(host, method, url, headers, body)
+                decision = await handler._intercept.maybe_intercept(host, method, url, headers, body, project_id=project_id)
                 if decision.get("action") == "drop":
                     return error(403, "[AWE] Dropped by intercept", version)
                 headers = decision_headers(decision) or headers

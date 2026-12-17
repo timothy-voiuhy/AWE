@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from .routes import graph
+from .routes import service_networks
 from .routes import system
 from .routes.dependencies import (
     get_ai_service,
@@ -43,6 +44,7 @@ from .routes import coverage
 router = APIRouter()
 
 router.include_router(graph.router)
+router.include_router(service_networks.router)
 router.include_router(system.router)
 router.include_router(authentication.router)
 router.include_router(projects.router)
@@ -83,6 +85,8 @@ from .routes import websocket_live
 router.include_router(websocket_live.router)
 from .routes import crawler
 router.include_router(crawler.router)
+from .routes import static_analysis
+router.include_router(static_analysis.router)
 
 from .routes import mcp_control
 router.include_router(mcp_control.router)

@@ -116,9 +116,9 @@ def test_coverage_metadata_and_api_match_the_registry():
     from awe_backend.routes.coverage import transform_coverage
     from awe_backend.config import Settings
     data = transform_coverage(Settings())
-    assert data['native_transform_count'] == len(PROFILES) == 29
+    assert data['native_transform_count'] == len(PROFILES) + 1 == 30
     native = [row for row in data['rows'] if row['verification'] == 'fixture_verified']
-    assert {key for row in native for key in row['tool_keys']} == {profile['id'] for profile in PROFILES}
+    assert {key for row in native for key in row['tool_keys']} == {profile['id'] for profile in PROFILES} | {'awe_403_bypass'}
     assert all(key in TOOL_REGISTRY for row in data['rows'] if not row.get('optional') for key in row['tool_keys'])
     assert all(row['inputs'] and row['limitations'] for row in data['rows'])
     generated = (ROOT / 'awe-frontend/src/docs/vulnerability-coverage.md').read_text()

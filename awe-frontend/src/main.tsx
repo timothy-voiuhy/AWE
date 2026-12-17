@@ -8,6 +8,7 @@ import './workspace-theme.css'
 import './features/settings/preferences.css'
 import { initializeSettings } from './features/settings/preferences'
 import { App } from './App'
+import { SelectionActionsProvider } from './features/selection/SelectionActionsProvider'
 
 // The modeling canvas loads its fonts from this installation, including offline desktops.
 Object.assign(window, { EXCALIDRAW_ASSET_PATH: '/vendor/excalidraw/' })
@@ -33,7 +34,7 @@ async function renderApplication() {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter><App /></BrowserRouter>
+      <BrowserRouter><SelectionActionsProvider><App /></SelectionActionsProvider></BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>,
 )

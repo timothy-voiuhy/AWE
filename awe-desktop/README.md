@@ -38,7 +38,9 @@ configuration, account state, browser profiles, tab metadata, logs, and default
 download destinations. Keep that directory private: browser sessions contain
 login cookies. Session-cookie snapshots use OS-backed encryption when available,
 with private-file storage as the fallback; persistent cookies also use Chromium
-profile storage. Reset a named browser session from the Browser page to clear it.
+profile storage. Snapshot restoration preserves cookies already in the profile
+and skips entries Chromium rejects, so a stale cookie cannot block restored tabs.
+Reset a named browser session from the Browser page to clear it.
 
 Sitemap expansion, selection, and filter preferences are saved per project in
 `.awe-desktop/ui-preferences.json`. These settings survive application restarts,

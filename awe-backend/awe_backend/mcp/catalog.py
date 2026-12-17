@@ -18,7 +18,7 @@ MODULES = {
     'testing-flow': ('Testing Flow', 'List methodology categories, read check guidance, and record status and evidence notes. Use not_tested, in_progress, tested_clean, vulnerable, or na accurately; execution success alone does not establish a finding.'),
     'notebook': ('Notes and notebooks', 'Search notes, read content and revision, then update with expected_revision. Preserve user content, links, aliases, tags, folders and templates. On conflict re-read and merge; exports include Markdown and attachments. Before deleting an attachment, read attachment_metadata for its revision and referencing notes. Deletion is permanent and requires admin permission; force=true explicitly allows broken references without changing note content or history.'),
     'models': ('System models and diagrams', 'Create and edit AWE/Excalidraw scenes. Read the current revision and supply expected_revision before updates or history changes; trash uses the revision query parameter. Preserve element IDs and scene files; use editable JSON for imports and exports.'),
-    'network': ('Investigation graph', 'Select an investigation and inspect entity types before adding nodes or relationships. Preserve identities and use merge operations deliberately.'),
+    'network': ('Investigation and service graphs', 'Select an investigation or named service network and inspect entity types before editing. Service networks have independent membership and layouts; membership never expands testing scope. Create or edit host rules, mark endpoint entry points for automatic saved-traffic relationship discovery, add existing graph selections, or ingest bounded analysis batches using stable source IDs. Captured relationships and unobserved resource references are distinguished. Ingestion and graph projection are passive and do not execute tools. Preserve provenance, use expected revisions for edits, and use merge operations deliberately.'),
     'transforms': ('Transforms and pipelines', 'Discover available transforms, inspect their input types and preflight, then submit selected entity IDs. Honor requires_approval. Poll persisted job IDs, inspect outputs and cancel only the requested job.'),
     'results': ('Stored results', 'Query project or session results, inspect provenance and mark reviewed only after analysis. Delete only the requested records.'),
     'reports': ('Reports', 'Generate reports from the selected project and retrieve the returned report output.'),
@@ -36,6 +36,7 @@ MODULES = {
     'terminal': ('SSH profiles and commands', 'Inspect configured terminal profiles before creating sessions. Keep credentials out of notes and reports; retrieve persistent run logs for command results.'),
     'runs': ('Run outputs', 'List runs, poll bounded events using after/cursor, inspect artifacts, and promote evidence. Follow returned run IDs rather than inventing local paths.'),
     'crawler': ('Crawler and login workflows', 'Inspect capabilities and scope, select the browser or HTTP engine, then start a bounded run. Poll, pause, resume, compare and export using returned run IDs. Authentication recorders are interactive channels.'),
+    'static-analysis': ('Passive static analysis', 'Read the selected project scope, analysis status and coverage before interpreting observations. Query bounded findings, inspect capture-linked evidence with original captured values, and distinguish observed reflections, possible URL-taking inputs and low-confidence JavaScript flow leads from verified vulnerabilities. No target traffic or captured code execution occurs. Technology providers share a normalized name/version/url/confidence/provenance contract; inspect technology_providers and page technology_outputs before ingesting tool records. Ingestion does not launch tools. Preserve review notes. Pause/resume changes background processing; rule/body-limit changes and reanalysis restart the capture pass while retaining matching triage. Clear deletes observations and pauses processing. Exported observations and analyst notes remain project data.'),
     'browser': ('Browser sessions and automation', 'Read agent_capabilities and agent_list_sessions before creating a tab. Prefer the agent_* operations: they attach to the same native desktop tabs or visible server browser, retaining session cookies and routing. Take a snapshot, choose a returned ref, then click, fill, press keys, select or scroll; refresh snapshots after navigation. Screenshots return images and private output resources. Named contexts persist on desktop. Browsing can leave scope, as in the UI; in_scope reports this without expanding testing authorization. Close only the selected session.'),
     'vault': ('Credential vault', 'Retrieve only the requested credential or file. Never copy secrets into ordinary notes, model labels, tool descriptions or reports.'),
     'ai': ('AWE assistant', 'Read project conversations or settings and use messages only when delegating to the configured AWE model. Sending a message may access shared proxy context and requires global access.'),
@@ -57,6 +58,7 @@ def module_for(route, path: str, operation: dict) -> str:
     source = route.endpoint.__module__.rsplit('.', 1)[-1]
     if source == 'methodology': return 'testing-flow'
     if source == 'graph': return 'transforms' if any(s in path for s in ('/transforms', '/transform-')) else 'network'
+    if source == 'service_networks': return 'network'
     if source == 'testing':
         for fragment, module in [('repeater','repeater'), ('intruder','intruder'), ('websockets','websockets'), ('intercept','intercept')]:
             if '/' + fragment in path: return module
@@ -67,6 +69,7 @@ def module_for(route, path: str, operation: dict) -> str:
         if '/proxy/' in path: return 'proxy'
         return 'system'
     if source == 'authentication': return 'system'
+    if source == 'static_analysis': return 'static-analysis'
     return {'run_outputs':'runs', 'catalog_organization':'catalog', 'imports':'results', 'docker_terminals':'docker-terminals', 'browser_agent':'browser', 'agent_utilities':operation.get('tags', ['system'])[0]}.get(source, source)
 
 

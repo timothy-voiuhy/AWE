@@ -557,3 +557,37 @@ async def test_websocket_tcp_upgrade_still_works_with_http2_and_http3_enabled(pr
             assert await asyncio.wait_for(socket.recv(), 2) == 'websocket regression'
             await socket.send(b'\x00\xffbinary')
             assert await asyncio.wait_for(socket.recv(), 2) == b'\x00\xffbinary'
+
+
+@pytest.mark.parametrize('downstream', ['h1', 'h2', 'h3'])
+async def test_project_scope_interception_filters_all_http_versions(proxy, ca, tmp_path, downstream):
+    directory = tmp_path / 'intercept-scope'
+    directory.mkdir()
+    (directory / '.awe-project.json').write_text(json.dumps({'id': 'scoped-project', 'target': 'localhost'}))
+    async with origin(ca, 'h3') as target:
+        (directory / '.awe-scope.json').write_text(json.dumps({'entries': [
+            {'value': target.url + '/allowed', 'entry_type': 'url', 'in_scope': True},
+        ]}))
+        proxy._intercept.set_enabled(True, in_scope_only=True, project_id='scoped-project', project_directory=str(directory))
+        context = native_client(proxy, ca) if downstream == 'h3' else browser_client(proxy, ca, downstream == 'h2')
+        async with context as client:
+            async def request(path):
+                if downstream == 'h3': return (await client.request(target.url + path))[0]
+                response = await client.get(target.url + path)
+                assert response.http_version == ('HTTP/2' if downstream == 'h2' else 'HTTP/1.1')
+                return response.status_code
+            assert await asyncio.wait_for(request('/outside'), 3) == 200
+            assert proxy._intercept.list_pending() == []
+            waiting = asyncio.create_task(request('/allowed/private'))
+            try:
+                async with asyncio.timeout(3):
+                    while not proxy._intercept.list_pending(): await asyncio.sleep(.01)
+                pending = proxy._intercept.list_pending()
+                assert len(pending) == 1 and pending[0]['url'] == target.url + '/allowed/private'
+                assert len(target.hits) == 1
+                proxy._intercept.resolve(pending[0]['id'], {'action': 'drop'})
+                assert await waiting == 403
+                assert len(target.hits) == 1
+            finally:
+                waiting.cancel(); await asyncio.gather(waiting, return_exceptions=True)
+                proxy._intercept.set_enabled(False)

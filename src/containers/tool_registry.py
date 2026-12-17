@@ -1831,6 +1831,8 @@ TOOL_REGISTRY: dict[str, ToolConfig] = {
 
 from containers.validation_tools import validation_tools
 TOOL_REGISTRY.update(validation_tools())
+from containers.forbidden_bypass_tool import ForbiddenBypassTool
+TOOL_REGISTRY['awe_403_bypass'] = ForbiddenBypassTool()
 
 # Tools grouped by category (used by the Docker Manager UI)
 TOOL_CATEGORIES: dict[str, list[str]] = {}

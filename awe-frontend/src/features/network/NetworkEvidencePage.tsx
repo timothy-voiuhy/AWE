@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useNavigationState } from '../navigation/useNavigationState'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
@@ -43,9 +44,12 @@ export function NetworkEvidencePage() {
   const { projectId = '' } = useParams()
   const [linkParams] = useSearchParams()
   const qc = useQueryClient()
-  const [query, setQuery] = useState('')
-  const [kind, setKind] = useState('')
-  const [selectedId, setSelectedId] = useState(linkParams.get('evidence') || '')
+  const viewKey=(name:string)=>JSON.stringify(['evidence',projectId,name])
+  const [query, setQuery] = useNavigationState(viewKey('query'),'')
+  const [kind, setKind] = useNavigationState(viewKey('kind'),'')
+  const [selectedId, setSelectedId] = useNavigationState(viewKey('selected'),'')
+  const linkedEvidence = linkParams.get('evidence')
+  useEffect(() => { if (linkedEvidence) setSelectedId(linkedEvidence) }, [linkedEvidence, setSelectedId])
   const [draft, setDraft] = useState<EvidenceInput>(emptyEvidence)
   const [tags, setTags] = useState('')
   const [entities, setEntities] = useState('')

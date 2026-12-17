@@ -10,7 +10,7 @@ function fixture(t) {
   const profile = path.join(data,'browser','project','default'), file = path.join(profile,'session-cookies.json')
   fs.mkdirSync(profile,{recursive:true})
   const ca = path.join(data,'ca.pem'); fs.writeFileSync(ca,'Unused by this cookie fixture')
-  const sessions = [], decrypted = []
+  const sessions = [], decrypted = [], initialCookies = [], rejected = new Set()
   const safeStorage = {
     async decryptStringAsync(buffer) { decrypted.push(buffer); return {result:buffer.toString('utf8'),shouldReEncrypt:true} },
     async encryptStringAsync(value) { return Buffer.from(value) },
@@ -19,8 +19,11 @@ function fixture(t) {
   }
   const electron = {safeStorage,session:{fromPath() {
     const ses = new EventEmitter(), cookies = new EventEmitter()
-    cookies.restored = []; cookies.current = []
-    cookies.set = async cookie => { cookies.restored.push(cookie) }
+    cookies.restored = []; cookies.current = [...initialCookies]
+    cookies.set = async cookie => {
+      if (rejected.has(cookie.name)) throw Error('Failed to set cookie - EXCLUDE_OVERWRITE_SECURE')
+      cookies.restored.push(cookie)
+    }
     cookies.get = async () => cookies.current
     cookies.flushStore = async () => {}
     Object.assign(ses,{cookies,setProxy:async () => {},setCertificateVerifyProc() {},setPermissionRequestHandler() {},setPermissionCheckHandler() {},setSpellCheckerEnabled() {}})
@@ -36,7 +39,7 @@ function fixture(t) {
   }
   const row = {id:'tab',project_id:'project',context:'default'}
   const cookies = [{name:'fixture-session',value:'fixture-value',domain:'example.test',path:'/',secure:true,httpOnly:true,sameSite:'lax',hostOnly:true,session:true}]
-  return {tabs,row,cookies,file,sessions,safeStorage,decrypted}
+  return {tabs,row,cookies,file,sessions,safeStorage,decrypted,initialCookies,rejected}
 }
 
 test('existing encrypted snapshots restore from the async decrypt result object', async t => {
@@ -75,4 +78,26 @@ test('unencrypted snapshots remain compatible and encryption failures preserve t
   f.safeStorage.decryptStringAsync = async () => { throw Error('Keyring unavailable') }
   await assert.rejects(f.tabs().buildView(f.row),/Keyring unavailable/)
   assert.equal(fs.readFileSync(f.file,'utf8'),saved)
+})
+
+test('snapshot restoration preserves cookies already in the native profile', async t => {
+  const f = fixture(t)
+  f.initialCookies.push({...f.cookies[0],value:'newer-native-value',session:false})
+  fs.writeFileSync(f.file,JSON.stringify({encrypted:false,cookies:f.cookies}))
+  await f.tabs().buildView(f.row)
+  assert.deepEqual(f.sessions[0].cookies.restored,[])
+  assert.equal(f.sessions[0].cookies.current[0].value,'newer-native-value')
+})
+
+test('a rejected stale cookie does not block later cookies, browser startup, or another tab', async t => {
+  const f = fixture(t), tabs = f.tabs()
+  f.rejected.add('stale-http')
+  const cookies = [{...f.cookies[0],name:'stale-http',secure:false},null,...f.cookies]
+  fs.writeFileSync(f.file,JSON.stringify({encrypted:false,cookies}))
+  const view = await tabs.buildView(f.row)
+  assert.equal(view.webContents.session,f.sessions[0])
+  assert.deepEqual(f.sessions[0].cookies.restored.map(cookie=>cookie.name),['fixture-session'])
+  assert.equal(tabs.sessions.get('project:default'),f.sessions[0])
+  await tabs.buildView({...f.row,id:'another-tab'})
+  assert.equal(f.sessions.length,1)
 })

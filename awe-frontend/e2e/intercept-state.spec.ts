@@ -4,7 +4,7 @@ async function fixture(page: Page, enabled = false) {
   const project = { id: 'intercept-state', name: 'Intercept state', target: 'https://example.test' }
   const state = {
     online: true, rejectUpdate: false,
-    settings: { paused: false, capture_enabled: true, capture_patterns: ['.'], intercept_enabled: enabled, intercept_patterns: ['^example\\.test$'], log_level: 'INFO' },
+    settings: { paused: false, capture_enabled: true, capture_patterns: ['.'], intercept_enabled: enabled, intercept_in_scope_only: false, intercept_project_id: '', intercept_patterns: ['^example\\.test$'], log_level: 'INFO' },
     patches: [] as Record<string, unknown>[],
   }
   const status = () => ({ online: state.online, settings: state.online ? state.settings : null, stats: {}, ...(state.online ? {} : { error: 'AWE proxy is unavailable' }) })
@@ -68,7 +68,7 @@ test('intercept reflects external changes and saving patterns preserves the curr
   await expect(dialog.getByRole('textbox', { name: 'Host patterns', exact: true })).toHaveValue('external\\.test$')
   await dialog.getByRole('textbox', { name: 'Host patterns', exact: true }).fill('updated\\.test$')
   state.settings.intercept_enabled = true
-  await expect(page.locator('.intercept-header-actions > button')).toHaveText('Disable')
+  await expect(page.locator('.intercept-header-actions > button').first()).toHaveText('Disable')
   await dialog.getByRole('button', { name: 'Save patterns', exact: true }).click()
   await expect(dialog).not.toBeVisible()
   expect(state.patches).toEqual([{ intercept_patterns: ['updated\\.test$'] }])
@@ -91,4 +91,44 @@ test('failed changes and offline status never pretend interception is off', asyn
   state.online = true
   state.settings.intercept_enabled = false
   await expect(page.getByRole('button', { name: 'Enable intercept', exact: true })).toBeEnabled()
+})
+
+test('in-scope interception uses this project and survives navigation, reload and enable/disable', async ({ page }) => {
+  const state = await fixture(page)
+  await page.goto(intercept)
+  const scope = page.getByRole('button', { name: 'In scope only', exact: true })
+  await expect(scope).toHaveAttribute('aria-pressed', 'false')
+  await scope.click()
+  await expect(scope).toHaveAttribute('aria-pressed', 'true')
+  expect(state.patches).toEqual([{ intercept_in_scope_only: true, intercept_project_id: 'intercept-state' }])
+  expect(state.settings.intercept_enabled).toBe(false)
+  await page.getByRole('button', { name: 'Enable intercept', exact: true }).click()
+  await page.getByRole('link', { name: 'Repeater', exact: true }).click()
+  await page.getByRole('link', { name: 'Intercept', exact: true }).click()
+  await expect(scope).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await expect(scope).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Disable', exact: true })).toBeEnabled()
+  await scope.click()
+  await expect(scope).toHaveAttribute('aria-pressed', 'false')
+  expect(state.settings.intercept_patterns).toEqual(['^example\\.test$'])
+  expect(state.settings.intercept_enabled).toBe(true)
+})
+
+test('scope filtering does not silently change projects and failed updates keep their previous state', async ({ page }) => {
+  const state = await fixture(page, true)
+  state.settings.intercept_in_scope_only = true
+  state.settings.intercept_project_id = 'another-project'
+  await page.goto(intercept)
+  await expect(page.getByText('Interception is scoped to another project.', { exact: false })).toBeVisible()
+  const scope = page.getByRole('button', { name: 'In scope only', exact: true })
+  await expect(scope).toHaveAttribute('aria-pressed', 'false')
+  expect(state.patches).toEqual([])
+  await scope.click()
+  await expect(scope).toHaveAttribute('aria-pressed', 'true')
+  expect(state.settings.intercept_project_id).toBe('intercept-state')
+  state.rejectUpdate = true
+  await scope.click()
+  await expect(page.getByRole('alert')).toContainText('Proxy control unavailable')
+  await expect(scope).toHaveAttribute('aria-pressed', 'true')
 })

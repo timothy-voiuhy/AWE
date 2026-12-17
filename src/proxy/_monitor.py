@@ -10,11 +10,19 @@ import uuid
 
 
 def validate_settings(current: dict, patch: dict) -> dict:
-    allowed = {"paused", "capture_enabled", "capture_patterns", "intercept_enabled", "intercept_patterns", "log_level"}
+    allowed = {"paused", "capture_enabled", "capture_patterns", "intercept_enabled", "intercept_patterns", "log_level", "intercept_in_scope_only", "intercept_project_id", "intercept_project_directory"}
     if not isinstance(patch, dict) or patch.keys() - allowed:
         raise ValueError("Unknown proxy setting")
     result = {**current, **patch}
-    for key in ("paused", "capture_enabled", "intercept_enabled"):
+    result.setdefault('intercept_in_scope_only', False)
+    result.setdefault('intercept_project_id', '')
+    result.setdefault('intercept_project_directory', '')
+    for key in ('intercept_project_id', 'intercept_project_directory'):
+        if not isinstance(result[key], str) or len(result[key]) > 4096:
+            raise ValueError(f'{key} must be a bounded string')
+    if result['intercept_in_scope_only'] and (not result['intercept_project_id'] or not result['intercept_project_directory']):
+        raise ValueError('Choose a project before enabling in-scope interception')
+    for key in ("intercept_in_scope_only", "paused", "capture_enabled", "intercept_enabled"):
         if type(result[key]) is not bool:
             raise ValueError(f"{key} must be a boolean")
     for key in ("capture_patterns", "intercept_patterns"):

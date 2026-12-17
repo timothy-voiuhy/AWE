@@ -123,10 +123,11 @@ export interface NetworkEdge { source_id:string; target_id:string; kind:string; 
 export interface NetworkGraph { nodes:NetworkNode[]; edges:NetworkEdge[] }
 export interface GraphEntity { id:string; kind:string; label:string; value:string; data:Record<string,unknown>; source:'derived'|'manual'|'imported'|'transform'; confidence:number; severity:string; scope:'in'|'out'|'unknown'; pinned:boolean; bookmarked:boolean; x:number; y:number; canonical_id?:string; aliases?:string[]; provenance:Array<Record<string,unknown>> }
 export interface GraphRelationship { id:string; source_id:string; target_id:string; kind:string; label:string; data:Record<string,unknown>; source:'derived'|'manual'|'imported'|'transform'; confidence:number; provenance:Array<Record<string,unknown>> }
-export interface GraphInvestigation { id:string; project_id:string; name:string; revision:number; created_at:string; updated_at:string; root_ids:string[]; entity_ids:string[]; relationship_ids:string[]; preferences:Record<string,unknown> }
-export interface GraphBundle { investigation:GraphInvestigation; entities:GraphEntity[]; relationships:GraphRelationship[]; revision:number }
+export interface ServiceMembership { hosts:string[]; included_entity_ids:string[]; excluded_entity_ids:string[]; excluded_hosts:string[]; include_related:boolean; include_analysis:boolean; follow_discovery:boolean; entry_points?:string[]; auto_discover?:boolean; entry_path_prefix?:boolean; include_references?:boolean; discovery_depth?:number }
+export interface GraphInvestigation { id:string; project_id:string; name:string; revision:number; created_at:string; updated_at:string; root_ids:string[]; entity_ids:string[]; relationship_ids:string[]; preferences:Record<string,unknown>; kind?:'investigation'|'service'; description?:string; tags?:string[]; membership?:ServiceMembership }
+export interface GraphBundle { investigation:GraphInvestigation; entities:GraphEntity[]; relationships:GraphRelationship[]; revision:number; warnings?:string[]; discovery?:{ entry_points?:number; observed_endpoints?:number; referenced_endpoints?:number; relationships?:number; truncated?:boolean; attribution?:string; indexing_notice?:string } }
 export interface GraphMergeResult { entity:GraphEntity; merged_entity_ids:string[]; rewired_relationships:number; removed_relationships:number; revision:number }
-export interface TransformStage { name:string; tool_keys:string[]; input_source:'seed'|'previous'; parameters:Record<string, unknown> }
+export interface TransformStage { name:string; tool_keys:string[]; input_source:'seed'|'previous'; input_mode?:'all'|'hosts_without_urls'; parameters:Record<string, unknown> }
 export interface TransformManifest extends ExecutionOptions { id:string; tool_key:string; display_name:string; category:string; description:string; input_types:string[]; output_types:string[]; relationship_types:string[]; mode:'passive'|'safe_active'|'active'|'high_risk'; requires_approval:boolean; scope_required:boolean; parameters:Array<Record<string,unknown>>; stages:TransformStage[] }
 export interface TransformDefinitionInput { id?:string; display_name:string; category:string; description:string; input_types:string[]; output_types:string[]; relationship_types:string[]; mode:'passive'|'safe_active'|'active'|'high_risk'; requires_approval:boolean; scope_required:boolean; parameters:Array<Record<string,unknown>>; stages:TransformStage[] }
 export interface TransformJob { id:string; project_id:string; investigation_id:string; transform_id:string; status:'queued'|'running'|'completed'|'failed'|'cancelled'|'approval_required'; entity_ids:string[]; source_job_id?:string; operation_id:string; parameters:Record<string,unknown>; message:string; created_at:string; completed_at:string|null; outputs_ingested?:boolean; progress_completed?:number; progress_total?:number; logs?:string[] }
@@ -148,7 +149,7 @@ export const routingHeaders = (scope?:string) => scope ? {'X-AWE-Routing-Scope':
 export interface ProxyInfo { host:string;port:number;certificate_url:string;scheme:string;username:string;password_configured:boolean }
 export interface DockerContainer { id:string;name:string;image:string;status:string;created:string;is_service:boolean }
 export interface DockerImage { id:string;tags:string[];size_mb:number }
-export interface ToolParamSpec { key:string;label?:string;type?:'text'|'check'|'combo'|'secret';default?:unknown;options?:string[];sensitive?:boolean }
+export interface ToolParamSpec { key:string;label?:string;type?:'text'|'check'|'combo'|'secret';default?:unknown;options?:string[];sensitive?:boolean;multiline?:boolean }
 export interface ImageReadiness { image:string;image_present:boolean;update_status:'unchecked'|'unknown'|'current'|'outdated';update_message:string;update_checked_at:string }
 export interface PreflightIssue { code:string;message:string;action:'build'|'pull'|'edit'|'retry';warning?:boolean }
 export interface PreflightReport { ready:boolean;tools:Array<Partial<ImageReadiness> & {tool_key:string;ready:boolean;issues:PreflightIssue[]}> }
@@ -290,6 +291,8 @@ export const api = {
   createTransformDefinition:(projectId:string,data:TransformDefinitionInput)=>request<TransformManifest>(`/projects/${projectId}/transform-definitions`,{method:'POST',body:JSON.stringify(data)}),
   deleteTransformDefinition:(projectId:string,id:string)=>request<void>(`/projects/${projectId}/transform-definitions/${encodeURIComponent(id)}`,{method:'DELETE'}),
   listGraphTransformJobs:(projectId:string)=>request<TransformJob[]>(`/projects/${projectId}/transforms/jobs`),
+  selectionPreflight:(projectId:string,data:{transform_id:string;targets:Array<{kind:string;value:string;surface:string;source_id:string}>;investigation_id?:string})=>request<PreflightReport>(`/projects/${projectId}/selection/preflight`,{method:'POST',body:JSON.stringify(data)}),
+  startSelectionTransform:(projectId:string,data:{transform_id:string;targets:Array<{kind:string;value:string;surface:string;source_id:string}>;parameters:Record<string,unknown>;approved:boolean;investigation_id?:string})=>request<TransformJob>(`/projects/${projectId}/selection/transforms`,{method:'POST',body:JSON.stringify(data)}),
   startGraphTransform:(projectId:string,data:{transform_id:string;entity_ids:string[];parameters?:Record<string,unknown>;investigation_id?:string;approved?:boolean;source_job_id?:string})=>request<TransformJob>(`/projects/${projectId}/transforms`,{method:'POST',body:JSON.stringify(data)}),
   getGraphTransform:(projectId:string,id:string)=>request<TransformJob>(`/projects/${projectId}/transforms/${id}`),
   resumeGraphTransform:(projectId:string,id:string,data:{parameters?:Record<string,unknown>;approved?:boolean})=>request<TransformJob>(`/projects/${projectId}/transforms/${id}/resume`,{method:'POST',body:JSON.stringify(data)}),
@@ -328,7 +331,7 @@ export const api = {
   listDockerTools:()=>request<DockerTool[]>('/docker/tools'),
   checkImageUpdates:()=>request<ImageReadiness[]>('/docker/images/check-updates',{method:'POST'}),
   toolPreflight:(key:string)=>request<PreflightReport>(`/docker/tools/${encodeURIComponent(key)}/preflight`),
-  transformPreflight:(projectId:string,id:string)=>request<PreflightReport>(`/projects/${projectId}/transform-preflight?transform_id=${encodeURIComponent(id)}`),
+  transformPreflight:(projectId:string,id:string,input?:{investigationId:string;selection:string})=>request<PreflightReport>(`/projects/${projectId}/transform-preflight?transform_id=${encodeURIComponent(id)}${input?.investigationId&&input.selection?`&investigation_id=${encodeURIComponent(input.investigationId)}&input_selection=${encodeURIComponent(input.selection)}`:''}`),
   dockerStatus:()=>request<{available:boolean;version:string;message:string}>('/docker/status'),
   dockerOperation:(id:string)=>request<DockerOperation>(`/docker/operations/${id}`),
   recentDockerToolRuns:()=>request<DockerOperation[]>('/docker/operations'),
@@ -357,7 +360,7 @@ export const api = {
   listWebSockets:(id:string)=>request<WebSocketConnection[]>(`/projects/${id}/websockets`),
   listWebSocketFrames:(id:string,connection:string)=>request<WebSocketFrame[]>(`/projects/${id}/websockets/${connection}/frames`),
   sendWebSocket:(id:string,url:string,message:string)=>request<{reply:string}>(`/projects/${id}/websockets/send`,{method:'POST',body:JSON.stringify({url,message})}),
-  setIntercept:(id:string,enabled:boolean,patterns:string[])=>request<void>(`/projects/${id}/intercept`,{method:'PUT',body:JSON.stringify({enabled,patterns})}),
+  setIntercept:(id:string,enabled:boolean,patterns:string[],in_scope_only?:boolean)=>request<void>(`/projects/${id}/intercept`,{method:'PUT',body:JSON.stringify({enabled,patterns,in_scope_only})}),
   listPendingIntercepts:(id:string)=>request<InterceptRequest[]>(`/projects/${id}/intercept/pending`),
   resolveIntercept:(id:string,requestId:string,data:{decision:'forward'|'drop';headers:string[][];body_b64:string})=>request<void>(`/projects/${id}/intercept/${requestId}/resolve`,{method:'POST',body:JSON.stringify(data)}),
   listBrowserSessions:(id:string)=>desktop() ? browserRequest<BrowserSession[]>('list',{project:id}) : request<BrowserSession[]>(`/projects/${id}/browser/sessions`),

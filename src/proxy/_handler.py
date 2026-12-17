@@ -256,7 +256,7 @@ class ConnectionHandler:
             # Intercept — may pause until user decides
             if self._intercept and self._intercept.is_enabled():
                 decision = await self._intercept.maybe_intercept(
-                    host, method, url, headers, body,
+                    host, method, url, headers, body, project_id=self._project_id,
                 )
                 if decision.get("action") == "drop":
                     writer.write(build_response(
@@ -359,7 +359,7 @@ class ConnectionHandler:
             # Intercept — may pause until user decides
             if self._intercept and self._intercept.is_enabled():
                 decision = await self._intercept.maybe_intercept(
-                    host, method, url, headers, body,
+                    host, method, url, headers, body, project_id=self._project_id,
                 )
                 if decision.get("action") == "drop":
                     self._writer.write(build_response(

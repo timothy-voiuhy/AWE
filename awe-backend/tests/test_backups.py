@@ -442,3 +442,28 @@ def test_system_models_history_trash_images_and_project_references_travel_with_p
     assert copied.version(model['id'], original_revision)['title'] == 'Authentication'
     assert copied.restore(model['id'], current['revision'])['deleted_at'] is None
     assert store.get(model['id'], True)['revision'] == trashed['revision']
+
+
+def test_service_networks_layout_membership_and_capture_provenance_travel_with_project(backup):
+    from awe_backend.graph_store import InvestigationStore
+    from awe_backend.service_networks import ServiceNetworkInput
+    from awe_backend.routes.service_networks import _new_row
+    from awe_backend.schemas import GraphEntity
+    project = backup.store.create(ProjectCreate(name='Service graphs', target='example.test'))
+    directory = backup.store.project_dir(project.id)
+    store = InvestigationStore(directory)
+    capture = ObjectId()
+    backup.client.awe_proxy_traffic.traffic.insert_one({'_id': capture, 'project_id': project.id, 'host': 'login.example.test'})
+    row = _new_row(project.id, ServiceNetworkInput(name='Identity', membership={'hosts': ['login.example.test'], 'excluded_hosts': ['old.example.test']}))
+    row = row.model_copy(update={'preferences': {'positions': {'service:' + row.id: {'x': 41, 'y': 72}}, 'view': {'magnifierEnabled': True}}, 'entity_ids': ['manual:service-fact']})
+    store.create_record(row, [GraphEntity(id='manual:service-fact', kind='endpoint', label='/login', value='https://login.example.test/login', source='imported', provenance=[{'source': 'capture', 'source_id': str(capture), 'project_id': project.id}])])
+    archive, _ = backup.export(project_id=project.id)
+    imported = backup.import_project(inspect(backup, archive)['token'], 'Service graph copy')
+    copied = InvestigationStore(backup.store.project_dir(imported.id))
+    restored = copied.get(imported.id, row.id)
+    assert restored.kind == 'service' and restored.name == 'Identity'
+    assert restored.membership.hosts == ['login.example.test'] and restored.membership.excluded_hosts == ['old.example.test']
+    assert restored.preferences == row.preferences
+    new_capture = backup.client.awe_proxy_traffic.traffic.find_one({'project_id': imported.id})
+    assert copied.entities(restored)[0].provenance == [{'source': 'capture', 'source_id': str(new_capture['_id']), 'project_id': imported.id}]
+    assert store.get(project.id, row.id).project_id == project.id

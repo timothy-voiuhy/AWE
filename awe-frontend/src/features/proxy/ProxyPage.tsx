@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
+import { useNavigationState } from '../navigation/useNavigationState'
+import { validStringArray } from '../navigation/navigationStore'
 import { api } from '../../api/client'
 import { HttpMessageView } from '../testing/HttpMessageView'
 import { serializeMessage } from '../testing/httpMessage'
@@ -55,13 +57,14 @@ export default function ProxyPage() {
 const ACTIVITY_PAGE_SIZE = 20
 
 function Activity() {
-  const [project, setProject] = useState(''), [search, setSearch] = useState(''), [selected, setSelected] = useState('')
-  const [live, setLive] = useState(true)
-  const [cursors, setCursors] = useState(['']), [page, setPage] = useState(0)
+  const [project, setProject] = useNavigationState('proxy:activity:project',''), [search, setSearch] = useNavigationState('proxy:activity:search',''), [selected, setSelected] = useNavigationState('proxy:activity:selected','')
+  const [inspected, setInspected] = useState('')
+  const [live, setLive] = useNavigationState('proxy:activity:live',true)
+  const [cursors, setCursors] = useNavigationState('proxy:activity:cursors',[''],value=>validStringArray(value)&&value.length>0), [page, setPage] = useNavigationState('proxy:activity:page',0,value=>typeof value==='number'&&Number.isInteger(value)&&value>=0)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.listProjects })
   const traffic = useQuery({
-    queryKey: ['proxy', 'activity', project, search, cursors[page]],
-    queryFn: () => proxyApi.activityPage(project, search, cursors[page]),
+    queryKey: ['proxy', 'activity', project, search, cursors[Math.min(page,cursors.length-1)]],
+    queryFn: () => proxyApi.activityPage(project, search, cursors[Math.min(page,cursors.length-1)]),
     refetchInterval: live && page === 0 ? 2000 : false,
   })
   const rows = traffic.data?.items || []
@@ -80,13 +83,13 @@ function Activity() {
       <button disabled={traffic.isFetching} onClick={() => void traffic.refetch()}>Refresh activity</button>
     </div>
     {traffic.isError && <p className="error" role="alert">{traffic.error.message}</p>}
-    <div className="proxy-table-scroll"><table aria-label="Proxy traffic"><thead><tr><th>Method</th><th>Host</th><th>Path</th><th>Time</th><th>Status</th><th>Source</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} className={selected === row.id ? 'selected' : ''}><td>{row.method}</td><td title={row.host}>{row.host}</td><td><button className="proxy-path" title={row.request.url ? String(row.request.url) : row.path} aria-haspopup="dialog" onClick={() => setSelected(row.id)}>{row.path}</button></td><td><time dateTime={row.timestamp}>{clock(row.timestamp)}</time></td><td>{row.status_code}</td><td>{row.tool_source || 'Browser / device'}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">{traffic.isPending ? 'Loading captures…' : 'No matching HTTP captures. Route a browser or device through the proxy with capture enabled.'}</p>}</div>
+    <div data-view-scroll={JSON.stringify(['proxy-activity',project,search,page])} data-view-ready={traffic.isSuccess} className="proxy-table-scroll"><table aria-label="Proxy traffic"><thead><tr><th>Method</th><th>Host</th><th>Path</th><th>Time</th><th>Status</th><th>Source</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} className={selected === row.id ? 'selected' : ''}><td>{row.method}</td><td title={row.host}>{row.host}</td><td><button className="proxy-path" title={row.request.url ? String(row.request.url) : row.path} aria-haspopup="dialog" onClick={() => { setSelected(row.id); setInspected(row.id) }}>{row.path}</button></td><td><time dateTime={row.timestamp}>{clock(row.timestamp)}</time></td><td>{row.status_code}</td><td>{row.tool_source || 'Browser / device'}</td></tr>)}</tbody></table>{!rows.length && <p className="empty">{traffic.isPending ? 'Loading captures…' : 'No matching HTTP captures. Route a browser or device through the proxy with capture enabled.'}</p>}</div>
     <nav className="proxy-pagination" aria-label="Traffic pages">
       <span role="status">Page {page + 1}{rows.length ? ` · ${page * ACTIVITY_PAGE_SIZE + 1}–${page * ACTIVITY_PAGE_SIZE + rows.length}` : ''} · 20 per page</span>
       <button type="button" aria-label="Previous traffic page" title="Previous page" disabled={page === 0 || traffic.isFetching} onClick={() => setPage(current => current - 1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>
       <button type="button" aria-label="Next traffic page" title="Next page" disabled={!traffic.data?.next_cursor || traffic.isFetching} onClick={nextPage}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
     </nav>
-    {selected && <CaptureDialog id={selected} onClose={() => setSelected('')} />}
+    {inspected && <CaptureDialog id={inspected} onClose={() => setInspected('')} />}
   </div>
 }
 
@@ -113,7 +116,7 @@ function Controls({ settings, busy, apply }: { settings: ProxySettings; busy: bo
   return <div className="proxy-controls">
     <p className="muted proxy-controls-note">Changes take effect immediately for every client and reset when the proxy restarts. Pausing traffic disconnects active HTTP and WebSocket streams. Capture filters control storage; they do not block forwarding or replace project scope.</p>
     <form onSubmit={event => { event.preventDefault(); save({ capture_enabled: capture, capture_patterns: lines(patterns) }) }}><fieldset disabled={busy}><legend>Traffic capture</legend><label className="proxy-check"><input type="checkbox" checked={capture} onChange={event => setCapture(event.target.checked)} />Store HTTP and WebSocket traffic</label><label>Capture host patterns<textarea value={patterns} onChange={event => setPatterns(event.target.value)} spellCheck={false} rows={5} /></label><small>Regular expressions, one per line. A dot (.) captures all hosts. An empty list captures none. Existing WebSocket captures resume storing frames when re-enabled.</small><button type="submit">Apply capture settings</button></fieldset></form>
-    <form onSubmit={event => { event.preventDefault(); save({ intercept_patterns: lines(intercept) }) }}><fieldset disabled={busy}><legend>Request interception</legend><label>Intercept host patterns<textarea value={intercept} onChange={event => setIntercept(event.target.value)} spellCheck={false} rows={5} /></label><small>Empty means all hosts. Enable interception in the Intercept queue. Turning it off forwards waiting requests unchanged. Unresolved requests automatically forward after five minutes.</small><button type="submit">Apply interception filters</button></fieldset></form>
+    <form onSubmit={event => { event.preventDefault(); save({ intercept_patterns: lines(intercept) }) }}><fieldset disabled={busy}><legend>Request interception</legend><label>Intercept host patterns<textarea value={intercept} onChange={event => setIntercept(event.target.value)} spellCheck={false} rows={5} /></label><small>Empty applies no additional host restriction. Enable interception in the Intercept queue. Turning it off forwards waiting requests unchanged. Unresolved requests automatically forward after five minutes.</small><button type="submit">Apply interception filters</button></fieldset></form>
     <form onSubmit={event => { event.preventDefault(); save({ log_level: level }) }}><fieldset disabled={busy}><legend>Runtime logging</legend><label>Log verbosity<select value={level} onChange={event => setLevel(event.target.value)}>{['DEBUG', 'INFO', 'WARNING', 'ERROR'].map(value => <option key={value}>{value}</option>)}</select></label><small>INFO includes HTTP activity. The console retains the latest 2,000 log entries for this run. URL credentials and query strings are redacted. Full captures remain available in Activity.</small><button type="submit">Apply log level</button></fieldset></form>
   </div>
 }
@@ -126,7 +129,7 @@ function Intercept({ online, settings, busy, onToggle }: { online: boolean; sett
   const row = pending.data?.find(item => item.id === selected) || pending.data?.[0]
   let body = ''
   if (row) { try { body = new TextDecoder().decode(Uint8Array.from(atob(row.body_b64), char => char.charCodeAt(0))) } catch { body = '[Binary body — forwarded unchanged]' } }
-  return <div className="proxy-intercept"><div className="proxy-toolbar"><button disabled={!online || busy} onClick={onToggle}>{settings?.intercept_enabled ? 'Disable interception' : 'Enable interception'}</button><span className="muted">{online ? `${pending.data?.length || 0} requests waiting · turning interception off forwards waiting requests.` : 'Proxy unavailable — reconnecting…'}</span></div>
+  return <div className="proxy-intercept"><div className="proxy-toolbar"><button disabled={!online || busy} onClick={onToggle}>{settings?.intercept_enabled ? 'Disable interception' : 'Enable interception'}</button><span className="muted">{online ? `${pending.data?.length || 0} requests waiting · ${settings?.intercept_in_scope_only ? 'Project scope filter enabled. ' : ''}Turning interception off forwards waiting requests.` : 'Proxy unavailable — reconnecting…'}</span></div>
     {(pending.isError || resolve.isError) && <p className="error" role="alert">{pending.error?.message || resolve.error?.message}</p>}
     <div className="proxy-intercept-layout"><aside aria-label="Waiting requests">{pending.data?.map(item => <button key={item.id} aria-pressed={row?.id === item.id} title={item.url} onClick={() => setSelected(item.id)}><b>{item.method}</b> {item.host}<small>{item.url}</small></button>)}{!pending.data?.length && <p className="empty">No requests waiting for a decision.</p>}</aside>{row && <section className="proxy-intercept-detail"><div className="proxy-toolbar"><button disabled={!online || resolve.isPending} onClick={() => resolve.mutate({ row, decision: 'forward' })}>Forward unchanged</button><button className="danger" disabled={!online || resolve.isPending} onClick={() => resolve.mutate({ row, decision: 'drop' })}>Drop request</button></div><HttpMessageView label="Intercepted request" value={serializeMessage({ method: row.method, url: row.url, headers: row.headers, body })} /></section>}</div>
   </div>

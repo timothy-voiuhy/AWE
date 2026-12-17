@@ -1,0 +1,33 @@
+.route-content > .page.network-page {
+  flex: none;
+  height: var(--awe-vh, 100dvh);
+  max-height: var(--awe-vh, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+}
+.route-content > .network-page > .graph-workbench {
+  flex: 1 1 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.route-content > .network-page .graph-canvas,
+.route-content > .network-page .graph-inspector { min-height: 0; max-height: 100%; }
+.route-content > .network-page .graph-inspector { overflow: auto; overscroll-behavior: contain; }
+.graph-layout-notice { display: flex; align-items: center; gap: 8px; color: var(--awe-muted, #a6adc8); }
+.graph-layout-notice button { padding: 3px 8px; font-size: 11px; }
+.graph-relationship-pages { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 8px; }
+.graph-relationship-pages button { padding: 3px 10px; }
+.graph-magnifier, .graph-magnifier-source { position: absolute; top: 0; left: 0; pointer-events: none; box-sizing: border-box; will-change: transform; }
+.graph-magnifier[hidden], .graph-magnifier-source[hidden] { display: none; }
+.graph-magnifier { z-index: 9; overflow: hidden; contain: layout paint style; border: 1px solid var(--awe-accent, #89b4fa); border-radius: 5px; background: var(--awe-bg, #11111b); box-shadow: 0 5px 20px rgb(0 0 0 / 45%); }
+.graph-magnifier canvas { display: block; }
+.graph-magnifier-heading { height: 24px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; color: var(--awe-text, #cdd6f4); background: var(--awe-raised, #1e1e2e); font-size: 11px; }
+.graph-magnifier-source { z-index: 8; border: 1px dashed var(--awe-accent, #89b4fa); }
+@media (max-width: 900px) {
+  .route-content > .page.network-page { height: auto; max-height: none; min-height: var(--awe-vh, 100dvh); overflow: visible; }
+  .route-content > .network-page > .graph-workbench { flex: none; grid-template-rows: minmax(440px, 56dvh) auto; overflow: visible; }
+  .route-content > .network-page .graph-inspector { max-height: 65dvh; }
+  .route-content > .page.network-page.network-expanded { height: var(--awe-vh, 100dvh); max-height: var(--awe-vh, 100dvh); min-height: 0; overflow: hidden; }
+  .route-content > .network-page.network-expanded > .graph-workbench { flex: 1 1 0; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+}

@@ -150,5 +150,6 @@ def get_proxy_traffic_db(uri: str = _DEFAULT_URI) -> Database:
 def _ensure_proxy_indexes(db: Database):
     db.traffic.create_index("host")
     db.traffic.create_index("project_id")
+    db.traffic.create_index([("project_id", 1), ("_id", 1)])
     db.traffic.create_index([("host", 1), ("timestamp", -1)])
     db.traffic.create_index([("host", 1), ("method", 1), ("path", 1)])

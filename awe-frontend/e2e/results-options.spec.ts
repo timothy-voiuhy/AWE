@@ -24,6 +24,8 @@ test('results actions work from the options menu and import opens a dialog', asy
   } }))
 
   await page.goto(`/projects/${projectId}/results`)
+  await expect(page.getByRole('button', { name: /Live HTTP Hosts/ })).toHaveClass('selected')
+  await page.getByRole('button', { name: /Subdomain Enum/ }).click()
   await expect(page.getByText('example.test').first()).toBeVisible()
   await expect(page.getByLabel('Search results')).toBeVisible()
   await expect(page.getByLabel('Subdomain file')).not.toBeVisible()
@@ -43,7 +45,7 @@ test('results actions work from the options menu and import opens a dialog', asy
   await expect(dialog).not.toBeVisible()
 })
 
-test('each result can be opened, reviewed, and removed from its actions dialog', async ({ page }) => {
+test('each result can be opened, reviewed, and removed from its context menu', async ({ page }) => {
   const username = process.env.E2E_USERNAME
   const password = process.env.E2E_PASSWORD
   if (!username || !password) throw new Error('Set E2E_USERNAME and E2E_PASSWORD in .env.e2e.local')
@@ -85,22 +87,23 @@ test('each result can be opened, reviewed, and removed from its actions dialog',
 
   await page.goto(`/projects/${projectId}/results`)
   await page.getByLabel('Actions for https://example.test/path').click()
-  const dialog = page.getByRole('dialog', { name: 'Result actions' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('link', { name: /Open in this browser/ })).toHaveAttribute('href', 'https://example.test/path')
-  await expect(dialog.getByRole('link', { name: /Open in this browser/ })).toHaveAttribute('target', '_blank')
+  const menu = page.getByRole('menu', { name: 'Result actions' })
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Open in this browser' })).toHaveAttribute('href', 'https://example.test/path')
+  await expect(menu.getByRole('menuitem', { name: 'Open in this browser' })).toHaveAttribute('target', '_blank')
 
-  await dialog.getByRole('button', { name: 'Mark as reviewed' }).click()
-  await expect(dialog.getByRole('button', { name: 'Mark as not reviewed' })).toBeVisible()
+  await menu.getByRole('menuitem', { name: 'Mark as reviewed' }).click()
   await expect(page.locator('.result-row-actions > span')).toHaveAttribute('title', 'Reviewed')
+  await page.getByLabel('Actions for https://example.test/path').click()
+  await expect(menu.getByRole('menuitem', { name: 'Mark as not reviewed' })).toBeVisible()
 
-  await dialog.getByRole('button', { name: 'Open in AWE Browser' }).click()
+  await menu.getByRole('menuitem', { name: 'Open in AWE Browser' }).click()
   await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/browser\\?session=browser-1$`))
 
   await page.goto(`/projects/${projectId}/results`)
   await page.getByLabel('Actions for https://example.test/path').click()
   page.once('dialog', confirmation => confirmation.accept())
-  await page.getByRole('dialog', { name: 'Result actions' }).getByRole('button', { name: 'Remove result' }).click()
+  await page.getByRole('menu', { name: 'Result actions' }).getByRole('menuitem', { name: 'Remove result' }).click()
   await expect(page.getByText('No results match this view.')).toBeVisible()
 })
 
@@ -127,6 +130,7 @@ test('scrolling tabbed results leaves categories in place', async ({ page }) => 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport)
     await page.goto(`/projects/${projectId}/results`)
+    await page.getByRole('button', { name: /Subdomain Enum/ }).click()
     const table = page.locator('.result-data-table')
     await expect(table.locator('tbody tr')).toHaveCount(80)
     expect((await page.locator('.result-source-tabs').boundingBox())?.height).toBeGreaterThan(30)

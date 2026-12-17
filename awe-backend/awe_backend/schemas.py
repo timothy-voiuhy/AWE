@@ -308,6 +308,40 @@ class GraphRelationship(BaseModel):
     provenance: list[dict] = Field(default_factory=list)
 
 
+class ServiceMembership(BaseModel):
+    entry_points: list[str] = Field(default_factory=list, max_length=100)
+    auto_discover: bool = False
+    entry_path_prefix: bool = True
+    include_references: bool = True
+    discovery_depth: int = Field(default=8, ge=1, le=20)
+    hosts: list[str] = Field(default_factory=list, max_length=1000)
+    included_entity_ids: list[str] = Field(default_factory=list, max_length=10000)
+    excluded_entity_ids: list[str] = Field(default_factory=list, max_length=10000)
+    excluded_hosts: list[str] = Field(default_factory=list, max_length=1000)
+    include_related: bool = True
+    include_analysis: bool = True
+    follow_discovery: bool = True
+
+    @field_validator('entry_points')
+    @classmethod
+    def normalise_entry_points(cls, values):
+        from .service_hosts import service_endpoint
+        return list(dict.fromkeys(service_endpoint(value) for value in values))
+
+    @field_validator('hosts', 'excluded_hosts')
+    @classmethod
+    def normalise_hosts(cls, values):
+        from .service_hosts import service_host
+        return list(dict.fromkeys(service_host(value) for value in values))
+
+    @field_validator('included_entity_ids', 'excluded_entity_ids')
+    @classmethod
+    def valid_entity_ids(cls, values):
+        if any(not value or len(value) > 8192 or any(ord(char) < 32 for char in value) for value in values):
+            raise ValueError('Invalid entity identifier')
+        return list(dict.fromkeys(values))
+
+
 class GraphInvestigation(BaseModel):
     id: str
     project_id: str
@@ -319,6 +353,10 @@ class GraphInvestigation(BaseModel):
     entity_ids: list[str] = Field(default_factory=list)
     relationship_ids: list[str] = Field(default_factory=list)
     preferences: dict = Field(default_factory=dict)
+    kind: Literal['investigation', 'service'] = 'investigation'
+    description: str = ''
+    tags: list[str] = Field(default_factory=list)
+    membership: ServiceMembership = Field(default_factory=ServiceMembership)
 
 
 class GraphBundle(BaseModel):
@@ -326,6 +364,8 @@ class GraphBundle(BaseModel):
     entities: list[GraphEntity] = Field(default_factory=list)
     relationships: list[GraphRelationship] = Field(default_factory=list)
     revision: int = 1
+    warnings: list[str] = Field(default_factory=list)
+    discovery: dict = Field(default_factory=dict)
 
 
 class InvestigationCreate(BaseModel):
@@ -421,6 +461,7 @@ class TransformStage(BaseModel):
     name: str = Field(default="", max_length=100)
     tool_keys: list[str] = Field(default_factory=list, min_length=1, max_length=20)
     input_source: Literal["seed", "previous"] = "seed"
+    input_mode: Literal['all', 'hosts_without_urls'] = 'all'
     parameters: dict = Field(default_factory=dict)
 
 
@@ -446,7 +487,7 @@ class TransformDefinitionInput(ToolExecutionOptions):
 
 class TransformStart(BaseModel):
     transform_id: str
-    entity_ids: list[str] = Field(default_factory=list, min_length=1, max_length=100)
+    entity_ids: list[str] = Field(default_factory=list, min_length=1, max_length=1000)
     parameters: dict = Field(default_factory=dict)
     investigation_id: str = ""
     approved: bool = False
@@ -782,6 +823,7 @@ class WebSocketSendResponse(BaseModel):
 
 
 class InterceptConfig(BaseModel):
+    in_scope_only: bool | None = None
     enabled: bool
     patterns: list[str] = Field(default_factory=list, max_length=100)
 

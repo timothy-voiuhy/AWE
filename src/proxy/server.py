@@ -87,7 +87,7 @@ class ProxyServer:
         self._ready = False
         self._control: ControlServer | None     = None
         self._settings = {"paused": False, "capture_enabled": True, "capture_patterns": ["."],
-                          "intercept_enabled": False, "intercept_patterns": [], "log_level": "INFO"}
+                          "intercept_enabled": False, "intercept_patterns": [], "log_level": "INFO", "intercept_in_scope_only": False, "intercept_project_id": "", "intercept_project_directory": ""}
         self._started_at = time.time()
         self._accepted = 0
         self._rejected = 0
@@ -275,7 +275,7 @@ class ProxyServer:
             self._proxy_username, self._proxy_password)
 
     def status(self) -> dict:
-        return {"settings": dict(self._settings), "stats": self._stats(),
+        return {"settings": {key: value for key, value in self._settings.items() if key != "intercept_project_directory"}, "stats": self._stats(),
                 "listener": {"host": self._host, "port": self._port,
                              "http3": self._quic_server is not None, "protocols": ["HTTP/1.1", "HTTP/2"] + (["HTTP/3"] if self._quic_server is not None else [])},
                 "started_at": self._started_at, "maintenance": self._maintenance}
@@ -287,7 +287,7 @@ class ProxyServer:
         self._traffic.set_enabled(settings["capture_enabled"])
         self._ws_store.configure(settings["capture_enabled"], settings["capture_patterns"])
         self._sse_store.configure(settings["capture_enabled"], settings["capture_patterns"])
-        self._intercept.set_enabled(settings["intercept_enabled"], settings["intercept_patterns"])
+        self._intercept.set_enabled(settings["intercept_enabled"], settings["intercept_patterns"], in_scope_only=settings["intercept_in_scope_only"], project_id=settings["intercept_project_id"], project_directory=settings["intercept_project_directory"])
         self._logger.setLevel(getattr(logging, settings["log_level"]))
         self._settings = settings
         if settings["paused"] and not previous["paused"]:

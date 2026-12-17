@@ -1,10 +1,14 @@
+import type { MouseEvent } from 'react'
+import type { useCollectionSelection } from '../selection/useCollectionSelection'
+import { trafficSelection } from '../selection/model'
 import type { TrafficEntry } from '../../api/client'
 import { hostBranchId, pathBranchId, type SiteNode, type SiteTree } from './sitemapState'
 
 interface Props {
+  selection?: ReturnType<typeof useCollectionSelection>
   trees: SiteTree[]; selected: string; expanded: string[]
   onExpand: (id: string, open: boolean) => void
-  onSelect: (entry: TrafficEntry) => void
+  onSelect: (entry: TrafficEntry, event: MouseEvent<HTMLButtonElement>) => void
   onDelete: (host: string, path: string) => void
   onScope: (host: string, path: string, included: boolean) => void
 }
@@ -21,9 +25,9 @@ function PathBranch({ host, node, ...props }: Omit<Props, 'trees'> & { host: str
     if (event.target === event.currentTarget) props.onExpand(id, event.currentTarget.open)
   }}>
     <summary aria-label={`Path ${host}${node.path || '/'}`} aria-expanded={open}><code>{node.name}</code><span>{node.count}</span><BranchActions host={host} path={node.path} onDelete={props.onDelete} onScope={props.onScope} /></summary>
-    {node.entries.map(entry => <button type="button" className={`site-tree-leaf ${props.selected === entry.id ? 'selected' : ''}`} data-traffic-id={entry.id} aria-pressed={props.selected === entry.id} onClick={() => props.onSelect(entry)} key={entry.id}>
+    {node.entries.map(entry => <div key={entry.id} className="site-tree-selection-row" {...props.selection?.rowProps(trafficSelection(entry))}>{props.selection?.checkbox(trafficSelection(entry))}<button type="button" className={`site-tree-leaf ${props.selected === entry.id ? 'selected' : ''}`} data-traffic-id={entry.id} aria-pressed={props.selected === entry.id} onClick={event => props.onSelect(entry, event)} key={entry.id}>
       <b>{entry.method}</b><span>{entry.path}</span><i className={entry.status_code >= 500 ? 'status-5' : entry.status_code >= 400 ? 'status-4' : entry.status_code >= 300 ? 'status-3' : 'status-2'}>{entry.status_code}</i>
-    </button>)}
+    </button>{props.selection?.trigger(trafficSelection(entry))}</div>)}
     {[...node.children.values()].sort((a, b) => a.name.localeCompare(b.name)).map(child => <PathBranch host={host} node={child} {...props} key={child.path} />)}
   </details>
 }

@@ -11,6 +11,7 @@ import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
+from typing import Callable
 
 from .schemas import (
     GraphEntity,
@@ -32,6 +33,10 @@ class GraphRevisionError(RuntimeError):
     pass
 
 
+_STORE_LOCKS: dict[Path, RLock] = {}
+_STORE_LOCKS_GUARD = RLock()
+
+
 class InvestigationStore:
     """Small atomic JSON store suitable for project-local graph state.
 
@@ -45,7 +50,9 @@ class InvestigationStore:
     def __init__(self, project_dir: Path):
         self.project_dir = project_dir
         self.path = project_dir / self.filename
-        self._lock = RLock()
+        # Routes instantiate stores per request. They must share the project lock.
+        with _STORE_LOCKS_GUARD:
+            self._lock = _STORE_LOCKS.setdefault(self.path.resolve(), RLock())
 
     def _read(self) -> dict:
         try:
@@ -87,6 +94,48 @@ class InvestigationStore:
             self._write(data)
         return row
 
+    def create_record(self, row: GraphInvestigation, entities: list[GraphEntity] | None = None, relationships: list[GraphRelationship] | None = None) -> GraphInvestigation:
+        """Create a complete graph in a single durable write."""
+        with self._lock:
+            data = self._read()
+            if any(item['id'] == row.id for item in data.get('investigations', [])):
+                raise GraphRevisionError('Graph already exists')
+            data.setdefault('investigations', []).append(row.model_dump(mode='json'))
+            data.setdefault('entities', {})[row.id] = [item.model_dump(mode='json') for item in entities or []]
+            data.setdefault('relationships', {})[row.id] = [item.model_dump(mode='json') for item in relationships or []]
+            self._write(data)
+        return row
+
+    def edit(self, project_id: str, investigation_id: str, updater: Callable, expected_revision: int | None = None) -> GraphInvestigation:
+        """Read, merge and commit metadata and graph objects under one lock."""
+        with self._lock:
+            data = self._read()
+            rows = data.get('investigations', [])
+            index = next((i for i, item in enumerate(rows) if item['id'] == investigation_id and item['project_id'] == project_id), None)
+            if index is None:
+                raise InvestigationNotFoundError(investigation_id)
+            current = self._investigation(rows[index])
+            if expected_revision is not None and current.revision != expected_revision:
+                raise GraphRevisionError(f'Network changed (expected {expected_revision}, got {current.revision})')
+            old_entities = [GraphEntity.model_validate(item) for item in data.get('entities', {}).get(current.id, [])]
+            old_relationships = [GraphRelationship.model_validate(item) for item in data.get('relationships', {}).get(current.id, [])]
+            updated, entities, relationships = updater(current, list(old_entities), list(old_relationships))
+            if updated == current and entities == old_entities and relationships == old_relationships:
+                return current
+            if updated.id != current.id or updated.project_id != project_id:
+                raise ValueError('Graph identity cannot change')
+            updated = updated.model_copy(update={'entity_ids': [item.id for item in entities], 'relationship_ids': [item.id for item in relationships], 'revision': current.revision + 1, 'updated_at': _now()})
+            rows[index] = updated.model_dump(mode='json')
+            data.setdefault('entities', {})[current.id] = [item.model_dump(mode='json') for item in entities]
+            data.setdefault('relationships', {})[current.id] = [item.model_dump(mode='json') for item in relationships]
+            self._write(data)
+            return updated
+
+    def ensure_named(self, project_id: str, name: str) -> GraphInvestigation:
+        with self._lock:
+            existing = next((row for row in self.list(project_id) if row.name == name), None)
+            return existing or self.create(project_id, InvestigationCreate(name=name))
+
     def save(self, row: GraphInvestigation, expected_revision: int | None = None) -> GraphInvestigation:
         with self._lock:
             data = self._read()
@@ -113,6 +162,8 @@ class InvestigationStore:
             ]
             if len(data["investigations"]) == before:
                 raise InvestigationNotFoundError(investigation_id)
+            data.get('entities', {}).pop(investigation_id, None)
+            data.get('relationships', {}).pop(investigation_id, None)
             self._write(data)
 
     def entities(self, row: GraphInvestigation) -> list[GraphEntity]:
@@ -129,6 +180,27 @@ class InvestigationStore:
             self._write(data)
         return entity
 
+    def upsert_selection(self, row: GraphInvestigation, incoming: list[GraphEntity]) -> None:
+        """One atomic write for a collection selection, preserving analyst edits."""
+        with self._lock:
+            data = self._read()
+            investigation = next((item for item in data.get('investigations', []) if item['id'] == row.id and item['project_id'] == row.project_id), None)
+            if investigation is None:
+                raise InvestigationNotFoundError(row.id)
+            entities = data.setdefault('entities', {}).setdefault(row.id, [])
+            existing = {item['id']: item for item in entities}
+            for entity in incoming:
+                if entity.id in existing:
+                    provenance = existing[entity.id].setdefault('provenance', [])
+                    for source in entity.provenance:
+                        if source not in provenance:
+                            provenance.append(source)
+                else:
+                    entities.append(entity.model_dump(mode='json'))
+            investigation['revision'] += 1
+            investigation['updated_at'] = _now().isoformat()
+            self._write(data)
+
     def update_entity(self, row: GraphInvestigation, entity: GraphEntity) -> GraphEntity:
         with self._lock:
             data = self._read()
@@ -140,7 +212,7 @@ class InvestigationStore:
                     return entity
         raise KeyError(entity.id)
 
-    def merge_entities(self, row: GraphInvestigation, source_id: str, target_id: str) -> tuple[GraphEntity, int, int]:
+    def merge_entities(self, row: GraphInvestigation, source_id: str, target_id: str, *, advance_revision: bool = False) -> tuple[GraphEntity, int, int]:
         with self._lock:
             data = self._read()
             entities = data.setdefault("entities", {}).setdefault(row.id, [])
@@ -185,6 +257,12 @@ class InvestigationStore:
                     removed += 1; continue
                 seen.add(key); updated_relationships.append(relationship)
             data.setdefault("relationships", {})[row.id] = updated_relationships
+            if advance_revision:
+                investigation = next((item for item in data.get('investigations', []) if item['id'] == row.id and item['project_id'] == row.project_id), None)
+                if investigation is None:
+                    raise InvestigationNotFoundError(row.id)
+                investigation.update(entity_ids=[item['id'] for item in entities], relationship_ids=[item['id'] for item in updated_relationships],
+                                     revision=investigation['revision'] + 1, updated_at=_now().isoformat())
             self._write(data)
             return merged, rewired, removed
 

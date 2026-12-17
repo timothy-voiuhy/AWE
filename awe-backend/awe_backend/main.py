@@ -41,6 +41,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await app.state.browser_agent.shutdown()
         from .crawler.manager import crawler_manager
         await crawler_manager(settings).shutdown()
+        from .static_analysis.manager import analysis_manager
+        await analysis_manager(settings).shutdown()
         await get_browser_manager().shutdown()
         from .session_service import session_service
         await session_service().shutdown()
@@ -52,6 +54,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         import asyncio
         from .crawler.manager import crawler_manager
         await crawler_manager(settings).recover()
+        from .static_analysis.manager import analysis_manager
+        analysis_manager(settings).start()
         from .routes.routing import get_traffic_routing
         await asyncio.to_thread(get_traffic_routing(settings).reconcile)
         import sys

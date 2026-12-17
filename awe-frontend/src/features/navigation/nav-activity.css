@@ -1,0 +1,20 @@
+.sidebar .workspace-nav a:has(> .nav-activity-dot) { position: relative; }
+.sidebar .workspace-nav a > .nav-activity-dot {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fb923c;
+  box-shadow: 0 0 5px 2px #fb923c80;
+  pointer-events: none;
+  animation: awe-activity-glow 2s ease-in-out infinite;
+}
+@keyframes awe-activity-glow {
+  0%, 100% { opacity: .8; box-shadow: 0 0 4px 1px #fb923c66, 0 0 0 0 #fb923c40; }
+  50% { opacity: 1; box-shadow: 0 0 7px 2px #fb923ca6, 0 0 0 4px #fb923c00; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar .workspace-nav a > .nav-activity-dot { animation: none; opacity: 1; }
+}

@@ -143,3 +143,6 @@ import json
 from pathlib import Path
 for _profile in json.loads((Path(RUNDIR) / "dockerfiles/awe_validation/profiles.json").read_text()):
     PARSERS[_profile["id"]] = parse_validation
+
+from containers.parsers.forbidden_bypass import parse_forbidden_bypass
+PARSERS['awe_403_bypass'] = parse_forbidden_bypass

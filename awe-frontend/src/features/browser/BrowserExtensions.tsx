@@ -83,13 +83,13 @@ export function BrowserExtensions({ projectId, tabId, open, onClose }: { project
           <button type="button" disabled={busy || !tabId} onClick={() => void command('install-archive')}>Install ZIP / CRX</button>
           <button type="button" disabled={busy || !tabId} onClick={() => void command('browse').then(success => { if (success) onClose() })}>Browse Web Store</button>
         </div>
-        <p className="muted">Extensions are installed for this session. Reload an open site after installing or enabling an extension.</p>
+        <p className="muted">Extensions and their enable, pin, and removal settings apply to all projects. Extension data stays separate for each project and browser session. Reload an open site after installing or enabling an extension.</p>
         <p className="muted">Some Chrome APIs are unavailable in the embedded browser. Check the extension on your site after installing.</p>
       </section>
       {(error || state.error) && <p className="error" role="alert">{error || state.error}</p>}
       {busy && <p className="browser-extension-progress" role="status">Working…</p>}
       <section className="browser-extension-list" aria-label="Installed extensions">
-        {!state.extensions.length && <p className="empty">No extensions installed in this session.</p>}
+        {!state.extensions.length && <p className="empty">No extensions installed.</p>}
         {state.extensions.map(extension => <article key={extension.id} className="browser-extension-card">
           <header>{extension.icon && <img src={extension.icon} alt="" />}<div><h3>{extension.name}</h3><span>{extension.version} · {extension.source === 'store' ? 'Chrome Web Store' : extension.source === 'archive' ? 'ZIP / CRX' : 'Unpacked'}</span><code>{extension.id}</code></div><label><input type="checkbox" aria-label={`Enable ${extension.name}`} checked={extension.enabled} disabled={busy} onChange={event => setEnabled(extension, event.target.checked)} />Enabled</label></header>
           {extension.error && <p className="error">{extension.error}</p>}

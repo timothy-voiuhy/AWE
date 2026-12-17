@@ -58,7 +58,7 @@ def _network_graph(project_dir: Path, target: str, repositories: LegacyRepositor
         edge(root, default, "has_subdomain")
     for session in sessions:
         sid=session["id"]
-        for category in ("subdomain","portscan","http","cdn","vuln","osint","architecture","crawl","params","info","custom"):
+        for category in ("subdomain","portscan","http","technology","cdn","vuln","osint","architecture","crawl","params","info","custom"):
             for result in repo.get_results(sid, category):
                 d=result.get("data",{}); sources=result.get("sources",[])
                 if category=="subdomain" and d.get("domain"):
@@ -76,6 +76,19 @@ def _network_graph(project_dir: Path, target: str, repositories: LegacyRepositor
                     sub=f"subdomain:{host}"; node(sub,"subdomain",host,{"domain":host,"live":True,"status":d.get("status_code"),"title":d.get("title","")}); edge(root,sub,"has_subdomain")
                     for tech in d.get("technologies",[]): tid=f"tech:{tech}"; node(tid,"tech",tech,{"tech":tech}); edge(sub,tid,"uses_tech")
                     port=int(d.get("port") or (443 if parsed.scheme=="https" else 80)); pid=f"port:{host}:{port}"; node(pid,"port",f"{port}/tcp",{"host":host,"port":port,"url":d["url"],"status":d.get("status_code")}); edge(sub,pid,"has_port")
+                elif category=='technology':
+                    from ..technology import adapt_technology_output, technology_graph
+                    records = adapt_technology_output(d)
+                    typed_nodes, typed_edges = technology_graph([dict(**item.model_dump(), source=','.join(sources)) for item in records])
+                    for item in typed_nodes:
+                        node(item.id, item.kind, item.label, {**item.data, 'sources': sources})
+                        if item.kind == 'endpoint':
+                            host = hostname(item.value)
+                            sub = f'subdomain:{host}'
+                            node(sub, 'subdomain', host, {'domain': host})
+                            edge(root, sub, 'has_subdomain'); edge(sub, item.id, 'serves')
+                    for item in typed_edges:
+                        edge(item.source_id, item.target_id, item.kind)
                 elif category=="cdn" and d.get("provider"):
                     subdomain=str(d.get("subdomain", target))
                     if not is_live(subdomain):

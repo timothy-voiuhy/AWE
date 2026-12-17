@@ -10,3 +10,8 @@
 .intercept-message-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .intercept-message-actions small { flex: 1 1 220px; }
 .intercept-editor > .error { margin: 0; overflow-wrap: anywhere; }
+
+.intercept-scope-toggle[aria-pressed=true] {color:var(--awe-accent);background:var(--awe-selected);border-color:var(--awe-accent)}
+.intercept-scope-note {margin:0;padding:8px 12px;color:var(--awe-muted);font-size:11px;line-height:1.5;border-bottom:1px solid var(--awe-border)}
+.intercept-queue > header {flex-wrap:wrap;gap:8px}
+.intercept-header-actions {flex-wrap:wrap}

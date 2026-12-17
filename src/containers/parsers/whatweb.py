@@ -23,8 +23,9 @@ def parse_whatweb(output_dir: str) -> list[LiveHost]:
         if isinstance(plugins, dict):
             for name, details in plugins.items():
                 version = ""
-                if isinstance(details, list) and details and isinstance(details[0], dict):
-                    versions = details[0].get("version", [])
+                definition = details if isinstance(details, dict) else details[0] if isinstance(details, list) and details and isinstance(details[0], dict) else {}
+                if definition:
+                    versions = definition.get("version", [])
                     version = "/".join(str(v) for v in versions) if isinstance(versions, list) else str(versions or "")
                 technologies.append(f"{name} {version}".strip())
         record = LiveHost(

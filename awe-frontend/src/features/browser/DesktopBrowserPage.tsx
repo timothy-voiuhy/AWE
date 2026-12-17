@@ -5,9 +5,15 @@ import { OptionsMenu } from '../../components/OptionsMenu'
 import { BrowserExtensions } from './BrowserExtensions'
 import { useAppSettings } from '../settings/preferences'
 import { TorToggle } from '../settings/TorToggle'
+import { useBrowserNavigationRequest } from './browserNavigation'
+import { browserAddress } from './browserAddress'
+import { BrowserAddressInput } from './BrowserAddressInput'
+import { useSelectionActions } from '../selection/context'
+import { endpointSelection } from '../selection/model'
 
 export function DesktopBrowserPage() {
   const { projectId = '' } = useParams()
+  const selectionActions = useSelectionActions()
   const preferences = useAppSettings()
   const [params] = useSearchParams()
   const [tabs, setTabs] = useState<DesktopTab[]>([])
@@ -24,13 +30,21 @@ export function DesktopBrowserPage() {
   const controls = useRef<HTMLElement>(null)
   const focusNewTab = useRef('')
   const activeTab = useRef(active)
+  const editedTab = useRef('')
+  const addressTab = useRef(active)
   activeTab.current = active
   useEffect(() => setContext(preferences.browser.defaultSession), [preferences.browser.defaultSession])
+  const requestedSession = params.get('session') || ''
+  useEffect(() => { if (requestedSession) setActive(requestedSession) }, [requestedSession])
   const tab = tabs.find(row => row.id === active)
   useEffect(() => setZoom(tab?.zoomOffset || 0), [tab?.id, tab?.zoomOffset])
   const currentContext = tab?.context || 'default'
   async function refresh() { const rows = await browserRequest<DesktopTab[]>('list', { project: projectId }); setTabs(rows); setActive(current => rows.some(t => t.id === current) ? current : rows.find(t => t.active)?.id || rows[0]?.id || '') }
-  async function execute(operation: string, values = {}) { try { setError(''); await browserRequest(operation, { project: projectId, id: active, ...values }); await refresh() } catch (e) { setError((e as Error).message) } }
+  async function execute(operation: string, values = {}) { try { opening.clear(); setError(''); await browserRequest(operation, { project: projectId, id: active, ...values }); await refresh() } catch (e) { setError((e as Error).message) } }
+  const opening = useBrowserNavigationRequest(projectId, {
+    onStart: request => { editedTab.current = ''; setActive(request.sessionId); setUrl(request.url); setError('') },
+    onComplete: () => { void refresh().catch(e => setError(e.message)) },
+  })
   useEffect(() => {
     setActive(params.get('session') || '')
     void refresh().catch(e => setError(e.message))
@@ -51,7 +65,12 @@ export function DesktopBrowserPage() {
     // Project changes reset native attachment; state updates arrive over IPC.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
-  useEffect(() => { setUrl(tab?.url === 'about:blank' ? '' : tab?.url || '') }, [active, tab?.url])
+  const requestedNavigation = opening.pending || opening.error
+  const currentAddress = requestedNavigation?.sessionId === active ? requestedNavigation.url : tab?.url === 'about:blank' ? '' : tab?.url || ''
+  useEffect(() => {
+    if (addressTab.current !== active) { addressTab.current = active; editedTab.current = '' }
+    if (editedTab.current !== active || !active) setUrl(currentAddress)
+  }, [active, currentAddress])
   useEffect(() => { if (active && focusNewTab.current === active && tab) { focusNewTab.current = ''; focusAddress() } }, [active, tab])
   useEffect(() => { setError('') }, [active, tab?.url, tab?.loading, tab?.error])
   useEffect(() => {
@@ -97,16 +116,20 @@ export function DesktopBrowserPage() {
     return () => { disposed = true; generation++; resize.disconnect(); mutations.disconnect(); window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); document.removeEventListener('visibilitychange', position); void desktop()!.invoke('hide').catch(() => {}) }
   }, [active, projectId])
   async function create() {
-    try { const row = await browserRequest<DesktopTab>('create', { project: projectId, context }); focusNewTab.current = row.id; await refresh(); setActive(row.id) } catch (e) { setError((e as Error).message) }
+    try { const row = await browserRequest<DesktopTab>('create', { project: projectId, context }); opening.clear(); focusNewTab.current = row.id; await refresh(); setActive(row.id) } catch (e) { setError((e as Error).message) }
   }
   function focusAddress() { const input = controls.current?.querySelector<HTMLInputElement>('[aria-label="Browser address"]'); input?.focus(); input?.select() }
   async function navigate(event: FormEvent) {
     event.preventDefault()
     const id = active, address = url
     try {
+      const destination = browserAddress(address)
+      editedTab.current = ''
+      setUrl(destination)
       setError('')
-      const row = await browserRequest<DesktopTab>('navigate', { project: projectId, id, url: address })
-      if (activeTab.current === id) setUrl(current => current === address ? row.url : current)
+      opening.clear()
+      const row = await browserRequest<DesktopTab>('navigate', { project: projectId, id, url: destination })
+      if (activeTab.current === id) setUrl(current => current === destination ? row.url : current)
       await refresh()
     } catch (e) { if (activeTab.current === id) setError((e as Error).message) }
   }
@@ -121,11 +144,12 @@ export function DesktopBrowserPage() {
         {!tabs.length && <option value="">No tabs</option>}
         {tabs.map(row => <option key={row.id} value={row.id}>{row.title || 'New tab'}</option>)}
       </select>
-      <form onSubmit={navigate}><input aria-label="Browser address" placeholder="Enter website address" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={url} onChange={e => setUrl(e.target.value)} onFocus={e => e.currentTarget.select()} disabled={!tab}/></form>
+      <form onSubmit={navigate}><BrowserAddressInput value={url} onChange={value => { editedTab.current = active; setUrl(value) }} onRestore={() => { editedTab.current = ''; setUrl(currentAddress) }} disabled={!tab}/></form>
       <button type="button" className="desktop-browser-icon" aria-label="Open new tab" title="New tab" onClick={() => void create()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
       <button type="button" className="desktop-browser-icon" aria-label="Close current tab" title="Close tab" disabled={!tab} onClick={() => void execute('close')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
       <BrowserExtensions projectId={projectId} tabId={tab?.id || ''} open={extensionsOpen} onClose={() => setExtensionsOpen(false)} />
       <OptionsMenu label="Browser options">
+        <button disabled={!endpointSelection(projectId, 'browser', tab?.url || '', active)} onClick={() => { const selected = endpointSelection(projectId, 'browser', tab?.url || '', active); if (selected) selectionActions.markServiceEntryPoint(selected) }}>Mark as service entry point…</button>
         <Link to={`/projects/${projectId}/settings#browser-settings`}>Project browser preferences</Link>
         <Link to="/settings/browser">App browser preferences</Link>
         {tab && <div className="desktop-browser-current-session"><span>Current site session</span><strong>{currentContext}</strong></div>}
@@ -143,7 +167,7 @@ export function DesktopBrowserPage() {
         <label className="desktop-browser-option">Find in page<input aria-label="Find in page" placeholder="Find in page" value={find} disabled={!tab} onChange={e => { setFind(e.target.value); action('find', e.target.value) }}/></label>
       </OptionsMenu>
     </section>
-    {(error || tab?.error) && <p className="error" role="alert">{error || tab?.error}</p>}
+    {(error || tab?.error || opening.error?.sessionId === active) && <p className="error" role="alert">{opening.error?.sessionId === active ? opening.error.message : error || tab?.error}</p>}
     {download && <p role="status">Download: {download}</p>}
     {active ? <div ref={host} className="desktop-browser-view" aria-label="Native browser content">{snapshot?.id === active && <img className="desktop-browser-preview" src={snapshot.src} alt="" aria-hidden="true" />}</div> : <div className="panel empty"><button onClick={() => void create()}>Open a browser tab</button></div>}
   </main>

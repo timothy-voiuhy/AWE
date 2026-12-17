@@ -54,6 +54,6 @@ This is the remaining work from the Maltego-style graph plan. The current vertic
 
 - [ ] Add API tests for live-subdomain filtering, focus traversal, limits, provenance, and revision conflicts.
 - [ ] Add frontend interaction tests for full-workspace mode, icon actions, selection, and export.
-- [ ] Add performance fixtures covering 10k+ nodes and dense relationship sets.
+- [x] Add performance fixtures covering 10k+ nodes and dense relationship sets. See `network-graph-performance.md`.
 - [ ] Add accessibility coverage for keyboard navigation, tooltips, color contrast, and non-color status cues.
 - [ ] Add observability for graph build time, payload size, render time, transform latency, and dropped/capped nodes.

@@ -8,6 +8,11 @@ import { api, BrowserSession } from '../../api/client'
 import { desktop } from '../../api/desktop'
 import { DesktopBrowserPage } from './DesktopBrowserPage'
 import { TorToggle } from '../settings/TorToggle'
+import { useBrowserNavigationRequest } from './browserNavigation'
+import { browserAddress } from './browserAddress'
+import { BrowserAddressInput } from './BrowserAddressInput'
+import { useSelectionActions } from '../selection/context'
+import { endpointSelection } from '../selection/model'
 
 export function BrowserPage() {
   return desktop() ? <DesktopBrowserPage /> : <RemoteBrowserPage />
@@ -15,6 +20,7 @@ export function BrowserPage() {
 
 function RemoteBrowserPage() {
   const { projectId = '' } = useParams()
+  const selectionActions = useSelectionActions()
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const [sessionId, setSessionId] = useState(() => searchParams.get('session') || '')
@@ -25,6 +31,10 @@ function RemoteBrowserPage() {
   const canvasHost = useRef<HTMLDivElement>(null)
   const rfb = useRef<RFB | null>(null)
   const editingUrl = useRef(false)
+  const activeSession = useRef(sessionId)
+  activeSession.current = sessionId
+  const requestedSession = searchParams.get('session') || ''
+  useEffect(() => { if (requestedSession) setSessionId(requestedSession) }, [requestedSession, projectId])
   const sessions = useQuery({
     queryKey: ['browser', projectId],
     queryFn: () => api.listBrowserSessions(projectId),
@@ -73,22 +83,24 @@ function RemoteBrowserPage() {
   const create = useMutation({
     mutationFn: () => api.createBrowserSession(projectId),
     onSuccess: session => {
+      opening.clear()
+      editingUrl.current = false
       setSessionId(session.id)
       setUrl(session.url)
       void queryClient.invalidateQueries({ queryKey: ['browser', projectId] })
     },
   })
   const navigate = useMutation({
-    mutationFn: () => api.navigateBrowser(projectId, sessionId, url),
+    mutationFn: (address: string) => { opening.clear(); return api.navigateBrowser(projectId, sessionId, address) },
     onSuccess: session => {
-      editingUrl.current = false
-      setUrl(session.url)
+      if (activeSession.current === session.id && !editingUrl.current) setUrl(session.url)
       void queryClient.invalidateQueries({ queryKey: ['browser', projectId] })
     },
   })
   const close = useMutation({
     mutationFn: () => api.closeBrowserSession(projectId, sessionId),
     onSuccess: () => {
+      opening.clear()
       const closed = sessionId
       setSessionId('')
       queryClient.setQueryData<BrowserSession[]>(['browser', projectId], current => current?.filter(item => item.id !== closed))
@@ -97,6 +109,16 @@ function RemoteBrowserPage() {
   })
 
   const active = sessions.data?.find(item => item.id === sessionId)
+  const opening = useBrowserNavigationRequest(projectId, {
+    onStart: request => { editingUrl.current = false; setSessionId(request.sessionId); setUrl(request.url); setError('') },
+    onComplete: (_request, session) => {
+      queryClient.setQueryData<BrowserSession[]>(['browser', projectId], current => [session, ...(current || []).filter(item => item.id !== session.id)])
+      void queryClient.invalidateQueries({ queryKey: ['browser', projectId] })
+    },
+  })
+  const requestedNavigation = opening.pending || opening.error
+  const currentAddress = requestedNavigation?.sessionId === sessionId ? requestedNavigation.url : active?.url === 'about:blank' ? '' : active?.url || ''
+  useEffect(() => { if (!editingUrl.current) setUrl(currentAddress) }, [currentAddress, sessionId])
 
   function toggleFullscreen() {
     const host = canvasHost.current
@@ -113,27 +135,28 @@ function RemoteBrowserPage() {
   function submit(event: FormEvent) {
     event.preventDefault()
     setError('')
-    if (!/^https?:\/\//i.test(url)) {
-      setError('Use an http:// or https:// URL.')
-      return
-    }
-    navigate.mutate()
+    try {
+      const address = browserAddress(url)
+      editingUrl.current = false
+      setUrl(address)
+      navigate.mutate(address)
+    } catch (error) { setError((error as Error).message) }
   }
 
   return <main className="page feature-page browser-page">
     <section className="browser-toolbar panel">
       <TorToggle key={sessionId||'browser'} projectId={projectId} scope={sessionId?`browser:${sessionId}`:'browser'} label={sessionId?'this browser tab':'new browser tabs'}/>
-      <select value={sessionId} onChange={event => { setSessionId(event.target.value); const session = sessions.data?.find(item => item.id === event.target.value); if (session) setUrl(session.url) }}>
+      <select value={sessionId} onChange={event => { editingUrl.current = false; setSessionId(event.target.value); const session = sessions.data?.find(item => item.id === event.target.value); if (session) setUrl(session.url) }}>
         <option value="">Select a session</option>
         {sessions.data?.map(session => <option value={session.id} key={session.id}>{session.title || 'New tab'} · {session.id.slice(0, 8)}</option>)}
       </select>
       <form onSubmit={submit}>
-        <input value={url} onChange={event => { editingUrl.current = true; setUrl(event.target.value) }} placeholder="https://target.example" disabled={!sessionId} />
+        <BrowserAddressInput value={url} onChange={value => { editingUrl.current = true; setUrl(value) }} onRestore={() => { editingUrl.current = false; setUrl(currentAddress) }} disabled={!sessionId} />
         <button disabled={!sessionId || navigate.isPending}>{navigate.isPending ? 'Loading…' : 'Go'}</button>
       </form>
-      <OptionsMenu label="Browser options"><button onClick={() => create.mutate()} disabled={create.isPending}>{create.isPending ? 'Starting…' : 'New session'}</button>{sessionId && <button className="danger" onClick={() => close.mutate()} disabled={close.isPending}>Close session</button>}</OptionsMenu>
+      <OptionsMenu label="Browser options"><button disabled={!endpointSelection(projectId, 'browser', active?.url || '', sessionId)} onClick={() => { const selected = endpointSelection(projectId, 'browser', active?.url || '', sessionId); if (selected) selectionActions.markServiceEntryPoint(selected) }}>Mark as service entry point…</button><button onClick={() => create.mutate()} disabled={create.isPending}>{create.isPending ? 'Starting…' : 'New session'}</button>{sessionId && <button className="danger" onClick={() => close.mutate()} disabled={close.isPending}>Close session</button>}</OptionsMenu>
     </section>
-    {(error || create.isError || navigate.isError) && <p className="error">{error || ((create.error || navigate.error) as Error)?.message}</p>}
+    {(error || create.isError || navigate.isError || opening.error?.sessionId === sessionId) && <p className="error" role="alert">{opening.error?.sessionId === sessionId ? opening.error.message : error || ((create.error || navigate.error) as Error)?.message}</p>}
     {sessionId && <section className="browser-stage panel">
       <div className="browser-stage-head"><span>{active?.title || 'Loading'} · {active?.url || url}</span><div className="browser-stage-actions"><small>{connected ? '● Live VNC' : '○ Connecting'}</small><button type="button" className="subtle-button" onClick={toggleFullscreen}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button></div></div>
       <div ref={canvasHost} className="browser-vnc" tabIndex={0} aria-label="Interactive remote browser desktop" />

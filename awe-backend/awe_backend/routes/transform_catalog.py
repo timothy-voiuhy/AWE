@@ -22,9 +22,23 @@ def _transform_seed(entity: GraphEntity, parameter: str) -> str:
         parsed = urlsplit(candidate if "://" in candidate else f"https://{candidate}")
         return parsed.hostname or candidate.split("/", 1)[0]
     if parameter in {"url", "endpoint"}:
+        from containers.target_inputs import target_values
+        known = target_values({'kind': getattr(entity, 'kind', ''), 'value': raw, 'data': getattr(entity, 'data', {})})
+        if known and known[0].lower().startswith(('http://', 'https://')):
+            return known[0]
         candidate = str(raw).strip()
         return candidate if "://" in candidate else f"https://{candidate}"
     return str(raw)
+
+
+def _transform_input_values(entity: GraphEntity, manifest: TransformManifest) -> list[str]:
+    if {'url', 'endpoint'}.intersection(getattr(manifest, 'input_types', ())):
+        from containers.target_inputs import target_values
+        values = target_values({'kind': getattr(entity, 'kind', ''), 'value': entity.value or entity.label, 'data': getattr(entity, 'data', {})})
+        if values:
+            return values
+    value = str(entity.value or entity.label).strip()
+    return [value] if value else []
 
 
 def _project_transform_file(project_dir: Path) -> Path:
@@ -73,6 +87,23 @@ def _default_composite_transforms(available: set[str]) -> list[TransformManifest
     )]
 
 
+def _bypass_composite_transforms(registry) -> list[TransformManifest]:
+    if not {'httpx', 'awe_403_bypass'}.issubset(registry):
+        return []
+    tool = registry['awe_403_bypass']
+    return [TransformManifest(
+        **execution_options(tool), id='composite:probe_403_bypass', tool_key='composite:probe_403_bypass',
+        display_name='403 bypasser workflow', category='vuln',
+        description='Reuse known HTTP URLs and crawler endpoints directly, probe only hosts without known URLs, then independently test denied resources.',
+        input_types=['domain', 'subdomain', 'ip', 'url', 'endpoint'], output_types=['vuln'], relationship_types=['has_finding'],
+        mode='active', requires_approval=True, parameters=tool.param_spec(),
+        stages=[
+            {'name': 'Reuse known URLs and probe remaining hosts', 'tool_keys': ['httpx'], 'input_source': 'seed', 'input_mode': 'hosts_without_urls', 'parameters': {}},
+            {'name': 'Bypass denied URLs', 'tool_keys': ['awe_403_bypass'], 'input_source': 'previous', 'parameters': {}},
+        ],
+    )]
+
+
 def execution_options(tool) -> dict:
     return {"execution_kind": tool.execution_kind, "output_channels": list(tool.output_channels), "artifact_paths": list(tool.artifact_paths), "execution_timeout": tool.execution_timeout, "session_idle_timeout": tool.session_idle_timeout, "source_metadata": tool.source_metadata}
 
@@ -114,7 +145,7 @@ def _graph_transforms(settings: Settings, project_dir: Path | None = None) -> li
         "cloudflare_audit": "Inventory Cloudflare zones and DNS",
         "oidc_probe": "Discover OpenID Connect issuer metadata",
     }
-    manifests: list[TransformManifest] = _default_composite_transforms(set(TOOL_REGISTRY))
+    manifests: list[TransformManifest] = [*_default_composite_transforms(set(TOOL_REGISTRY)), *_bypass_composite_transforms(TOOL_REGISTRY)]
     for key, label in curated_labels.items():
         tool = TOOL_REGISTRY.get(key)
         if not tool or not getattr(tool, "input_types", ()) or not getattr(tool, "output_channels", ()):
@@ -195,6 +226,7 @@ def _graph_result_value(data: dict, kind: str = "") -> str:
 
 def _graph_result_edge(kind: str) -> str:
     return {
+        'tech': 'uses_tech', 'technology': 'uses_tech',
         "subdomain": "has_subdomain",
         "platform": "runs", "component": "has_component", "vuln": "has_finding",
         "vulnerability": "has_finding", "misconfiguration": "has_finding",

@@ -161,6 +161,32 @@ class LiveHost(BaseResult):
         return ", ".join(self.ip_addresses)
 
 
+@dataclass
+class TechnologyResult(BaseResult):
+    """Provider-neutral observation for custom tools and technology transforms."""
+    name: str = ''
+    version: str = ''
+    url: str = ''
+    categories: list[str] = field(default_factory=list)
+    confidence: float = .8
+    evidence: list[dict] = field(default_factory=list)
+    result_type: str = 'technology'
+
+    @property
+    def key(self) -> str:
+        from urllib.parse import urlsplit, urlunsplit
+        parts = urlsplit(self.url)
+        endpoint = urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path or '/', '', ''))
+        return '|'.join((endpoint, self.name.strip().casefold(), self.version.strip().casefold()))
+
+    def merge(self, other: 'TechnologyResult') -> 'TechnologyResult':
+        super().merge(other)
+        self.confidence = max(self.confidence, other.confidence)
+        self.categories = list(dict.fromkeys([*self.categories, *other.categories]))[:20]
+        self.evidence = [*self.evidence, *(item for item in other.evidence if item not in self.evidence)][:20]
+        return self
+
+
 # ── Endpoints / crawl results ─────────────────────────────────────────────────
 
 @dataclass
@@ -386,6 +412,7 @@ class CustomNode(BaseResult):
 # ── Category → model class mapping ───────────────────────────────────────────
 
 CATEGORY_MODEL = {
+    'technology': TechnologyResult,
     "subdomain":  SubdomainResult,
     "dns":        DNSRecord,
     "portscan":   PortResult,

@@ -4,6 +4,17 @@
   "verification_note": "fixture_verified means the detector was exercised against controlled vulnerable/protected fixtures, not that every target is covered or every finding is confirmed. adapter_only means an adapter exists without equivalent fixtures in this suite. manual_required marks material gaps or application-specific work.",
   "rows": [
     {
+      "id": "403_bypass",
+      "area": "Validate 401/403 access-control bypass variants",
+      "family": "Authorization",
+      "tool_keys": ["awe_403_bypass"],
+      "verification": "fixture_verified",
+      "inputs": ["Denied URLs / endpoints or a host list from another tool", "Optional per-origin request contexts and private content marker"],
+      "limitations": "Seven HTTP/1 probe families, isolated per-target baselines, repeat and negative controls, and bounded batch execution. Candidates need resource/impact review; marker verification demonstrates behavior. Host roots are not a substitute for crawler-discovered denied paths. No HTTP/2/3 or request-smuggling claims.",
+      "cwe": ["CWE-284", "CWE-863"],
+      "fixture": "tests/test_forbidden_bypass.py"
+    },
+    {
       "id": "security_headers",
       "area": "Review browser security headers",
       "family": "HTTP configuration",
