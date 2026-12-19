@@ -47,6 +47,7 @@
 .http-cookie-json-dialog > textarea { box-sizing:border-box; flex:1; min-height:120px; resize:none; tab-size:2; padding:10px; white-space:pre; color:var(--awe-text, #cdd6f4); background:var(--awe-bg, #0d121a); font:12px/1.6 var(--font-mono, monospace); }
 .http-cookie-json-dialog button { width:auto; height:auto; padding:5px 10px; font-size:12px; }
 .http-message-editor .cm-editor { min-height:100px; }
+.http-message-editor .http-line-ending { padding-left:2px; color:var(--awe-muted, #94a7c1); opacity:.7; font-size:.85em; user-select:none; pointer-events:none; }
 .http-message-editor .cm-editor.cm-focused { outline:1px solid var(--awe-muted, #536f95); outline-offset:-1px; }
 .http-message-note, .http-message-error { flex:none; margin:0; padding:5px 10px; font-size:11px; border-bottom:1px solid var(--awe-border-soft, #253142); }
 .http-message-note { color:var(--awe-muted, #94a7c1); }

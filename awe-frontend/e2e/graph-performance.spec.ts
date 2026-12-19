@@ -87,7 +87,10 @@ async function overlapReport(page: Page) {
   return host(page).evaluate(element => {
     const cy = (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy
     type Box = { x1: number; y1: number; x2: number; y2: number }
-    const intersects = (a: Box, b: Box) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
+    // Culled offscreen labels can report a zero-area box at the origin. That
+    // sentinel cannot overlap a visible node, even when the node spans (0, 0).
+    const intersects = (a: Box, b: Box) => a.x1 < a.x2 && a.y1 < a.y2 && b.x1 < b.x2 && b.y1 < b.y2
+      && a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
     const bodies = cy.nodes().map(node => ({ id: node.id(), box: { ...node.boundingBox({ includeLabels: false, includeOverlays: false, useCache: false }) } }))
     const labels = cy.nodes().filter(node => Boolean(node.style('label'))).map(node => ({ id: node.id(), box: { ...node.boundingBox({ includeNodes: false, includeEdges: false, includeLabels: true, includeOverlays: false, useCache: false }) } }))
     const collisions: string[] = []
@@ -155,7 +158,7 @@ test('dense 10k-node input has bounded links and inspector rows and remains sear
   await expect(host(page)).toHaveAttribute('data-node-count', '1')
   const focusedVisible = await host(page).evaluate(element => {
     const cy = (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy, point = cy.nodes()[0].renderedPosition()
-    return point.x >= 0 && point.x <= cy.width() && point.y >= 0 && point.y <= cy.height()
+    return point.x >= 0 && point.x <= cy.width() && point.y >= 0 && point.y <= cy.height() && cy.zoom() <= 1.6
   })
   expect(focusedVisible).toBe(true)
   await page.getByRole('link', { name: 'History', exact: true }).click()
@@ -205,6 +208,76 @@ test('dragging cancels refinement, persists positions and does not rebuild on re
   expect(await page.evaluate(() => (window as unknown as ProbeWindow).graphRebuilds)).toBe(0)
   const after = await host(page).evaluate(element => (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy.nodes().map(n => ({ id: n.id(), ...n.position() })))
   expect(after).toEqual(before)
+})
+
+test('activity reordering keeps the large graph window, renderer and viewport stable', async ({ page }) => {
+  test.setTimeout(60000)
+  const fixture = await setup(page, fixtureGraph(), true)
+  await page.clock.install()
+  await page.goto('/projects/graph-perf/network')
+  await expect(host(page)).toHaveAttribute('data-graph-ready', 'true')
+  await page.getByRole('button', { name: 'Stop layout', exact: true }).click()
+  const before = await host(page).evaluate(element => {
+    const cy = (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy
+    Object.assign(window, { stableWindowCore: cy })
+    cy.viewport({ zoom: .9, pan: { x: 45, y: 73 } })
+    return { nodes: cy.nodes().map(node => node.id()).sort(), edges: cy.edges().map(edge => edge.id()).sort(),
+      positions: Object.fromEntries(cy.nodes().map(node => [node.id(), { ...node.position() }])), zoom: cy.zoom(), pan: { ...cy.pan() } }
+  })
+  for (let poll = 0; poll < 3; poll++) {
+    fixture.graph.entities.reverse(); fixture.graph.relationships.reverse()
+    fixture.graph.investigation.revision++
+    const fetches = fixture.fetches
+    await page.clock.runFor(15500)
+    await expect.poll(() => fixture.fetches).toBeGreaterThan(fetches)
+    const after = await host(page).evaluate(element => {
+      const cy = (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy
+      return { same: cy === (window as unknown as { stableWindowCore: Core }).stableWindowCore,
+        nodes: cy.nodes().map(node => node.id()).sort(), edges: cy.edges().map(edge => edge.id()).sort(),
+        positions: Object.fromEntries(cy.nodes().map(node => [node.id(), { ...node.position() }])), zoom: cy.zoom(), pan: { ...cy.pan() } }
+    })
+    expect(after.same).toBe(true)
+    expect(after.nodes).toEqual(before.nodes); expect(after.edges).toEqual(before.edges)
+    expect(after.positions).toEqual(before.positions); expect(after.zoom).toBe(before.zoom); expect(after.pan).toEqual(before.pan)
+  }
+})
+
+test('live topology changes update nodes and links without moving retained nodes', async ({ page }) => {
+  const fixture = await setup(page, fixtureGraph(8), true)
+  await page.clock.install()
+  await page.goto('/projects/graph-perf/network')
+  await expect(host(page)).toHaveAttribute('data-graph-ready', 'true')
+  await page.getByRole('button', { name: 'Stop layout', exact: true }).click()
+  const before = await host(page).evaluate(element => {
+    const cy = (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy
+    Object.assign(window, { stableLiveCore: cy })
+    cy.viewport({ zoom: .88, pan: { x: 38, y: 52 } })
+    return { positions: Object.fromEntries(cy.nodes().map(node => [node.id(), { ...node.position() }])), zoom: cy.zoom(), pan: { ...cy.pan() } }
+  })
+  const added = { ...fixture.graph.entities[1], id: 'new-endpoint', kind: 'endpoint', label: 'New API', value: 'https://new-api.example.test/' }
+  fixture.graph.entities.push(added)
+  fixture.graph.relationships[0].target_id = added.id
+  fixture.graph.relationships.push({ ...fixture.graph.relationships[0], id: 'new-link', source_id: 'node-2' })
+  const refresh = async () => {
+    const response = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/graph'))
+    await page.clock.runFor(5500)
+    await response
+    await page.clock.runFor(500)
+    await expect(host(page)).toHaveAttribute('data-graph-ready', 'true')
+  }
+  await refresh()
+  fixture.graph.entities = fixture.graph.entities.filter(node => node.id !== 'node-1')
+  fixture.graph.relationships = fixture.graph.relationships.filter(edge => edge.source_id !== 'node-1' && edge.target_id !== 'node-1')
+  await refresh()
+  const after = await host(page).evaluate(element => {
+    const cy = (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy
+    return { same: cy === (window as unknown as { stableLiveCore: Core }).stableLiveCore,
+      positions: Object.fromEntries(cy.nodes().map(node => [node.id(), { ...node.position() }])), zoom: cy.zoom(), pan: { ...cy.pan() }, target: cy.$id('edge-0').data('target') }
+  })
+  expect(after.same).toBe(true); expect(after.zoom).toBe(before.zoom); expect(after.pan).toEqual(before.pan)
+  expect(after.positions['new-endpoint']).toBeDefined(); expect(after.positions['node-1']).toBeUndefined()
+  expect(after.target).toBe('new-endpoint')
+  for (const [id, position] of Object.entries(before.positions)) if (id !== 'node-1') expect(after.positions[id]).toEqual(position)
 })
 
 test('all layout modes and rotated graphs separate long labels and nodes', async ({ page }) => {
@@ -266,7 +339,7 @@ test('smart labels avoid collisions after zoom, hover and selection without chan
     cy.zoom(1.5); cy.pan({ x: 60, y: 60 }); cy.$id('node-12').select(); cy.$id('node-13').emit('mouseover')
   })
   await expect.poll(async () => (await overlapReport(page)).labels).toBeGreaterThan(1)
-  expect((await overlapReport(page)).collisions).toEqual([])
+  await expect.poll(async () => (await overlapReport(page)).collisions).toEqual([])
   await host(page).evaluate(element => {
     const cy = (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy
     cy.$id('node-13').emit('mouseout'); cy.zoom(2); cy.pan({ x: -150, y: -80 })

@@ -266,8 +266,7 @@ def run_docker_tool(project_id: str, key: str, payload: DockerToolRun, store: Pr
     if getattr(tool, "execution_mode", "passive") in {"active", "high_risk"} and not payload.approved:
         raise HTTPException(status_code=409, detail="This tool requires explicit approval before execution")
     require_ready(tool_preflight([key], service))
-    protected = set(tool.credential_fields) | {str(spec.get("key")) for spec in tool.param_spec() if spec.get("type") == "secret"}
-    safe_parameters = {name: "[redacted]" if name in protected else value for name, value in payload.params.items()}
+    parameters = dict(payload.params)
     callback = None
     if payload.ingest_to_graph:
         investigation_id = payload.investigation_id
@@ -293,7 +292,7 @@ def run_docker_tool(project_id: str, key: str, payload: DockerToolRun, store: Pr
                     "output_dir": str(_output_dir),
                     "parsed_count": len(parsed),
                     "ingested_count": count,
-                    "parameters": safe_parameters,
+                    "parameters": parameters,
                 },
             ))
             return {"ingested_count": count, "investigation_id": investigation_id, "evidence_id": evidence.id if evidence else ""}

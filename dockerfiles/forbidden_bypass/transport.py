@@ -8,6 +8,7 @@ import socket
 import threading
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 
@@ -33,6 +34,12 @@ def origin(url):
 def redact_url(url):
     parts = urlsplit(url)
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode([(key, '[redacted]') for key, _ in parse_qsl(parts.query, keep_blank_values=True)]), ''))
+
+
+def redact_request_line(line):
+    method, target, version = line.split(' ', 2)
+    path, separator, _ = target.partition('?')
+    return f'{method} {path}{"?[redacted]" if separator else ""} {version}'
 
 
 def validate_headers(headers):
@@ -147,6 +154,17 @@ class Transport:
                   'method': method, 'http_version': version, 'url': redact_url(self.base + target),
                   'host_omitted': omit_host, 'request_header_names': sorted(header_names),
                   'request_body_sha256': hashlib.sha256(body).hexdigest()}
+        # Keep an audit of headers accepted by http.client, including generated
+        # framing headers. Private context and probe header values stay secret.
+        trace = {'request_line': redact_request_line(f'{method} {target} HTTP/{version}'),
+                 'headers': [], 'body_bytes': len(body), 'state': 'not_sent',
+                 'started_at': datetime.now(timezone.utc).isoformat(), 'redacted': True}
+        record['request_trace'] = trace
+
+        def putheader(name, value, *, public=False):
+            connection.putheader(name, value)
+            trace['headers'].append([name, value if public else '[redacted]'])
+
         self.records.append(record)
         start = time.monotonic()
         watchdog = None
@@ -165,15 +183,21 @@ class Transport:
             watchdog.daemon = True
             watchdog.start()
             connection.putrequest(method, target, skip_host=True, skip_accept_encoding=True)
+            # Audit the line serialized by http.client, which can normalize the
+            # supplied target. Leave the library's outgoing bytes unchanged.
+            trace['request_line'] = redact_request_line(connection._buffer[0].decode('ascii'))
             if not omit_host and not any(key.lower() == 'host' for key in selected):
-                connection.putheader('Host', urlsplit(self.base).netloc)
+                putheader('Host', urlsplit(self.base).netloc, public=True)
             for key, value in selected.items():
-                connection.putheader(key, value)
+                putheader(key, value)
             if body or method in {'POST', 'PUT', 'PATCH'}:
-                connection.putheader('Content-Length', str(len(body)))
+                putheader('Content-Length', str(len(body)), public=True)
             if not strip_headers:
-                connection.putheader('Connection', 'close')
+                putheader('Connection', 'close', public=True)
+            # A failed send can have written some bytes; do not label it unsent.
+            trace['state'] = 'send_failed_or_partial'
             connection.endheaders(body or None)
+            trace['state'] = 'sent'
             response = connection.getresponse()
             expected = response.length
             raw = response.read(self.config['max_response_bytes'] + 1)

@@ -88,6 +88,12 @@ class HttpReplayService:
             client.cookies.jar.set_policy(DefaultCookiePolicy(strict_ns_domain=DefaultCookiePolicy.DomainStrictNonDomain))
             current = client.build_request(request.method, request.url, headers=request.headers,
                 content=request.body.encode("utf-8") if request.body else None)
+            # Captured headers describe the old body. Frame the edited UTF-8
+            # bytes consistently for UI, API, and manual redirect requests.
+            if "transfer-encoding" in current.headers:
+                current.headers.pop("content-length", None)
+            elif "content-length" in current.headers or current.content:
+                current.headers["content-length"] = str(len(current.content))
             current.url = current.url.copy_with(fragment=None)
             _validate_url(current.url)
             if allow_url is not None and not allow_url(str(current.url)):

@@ -172,6 +172,7 @@ class StoredResult(BaseModel):
     sources: list[str] = Field(default_factory=list)
     created_at: str = ""
     reviewed: bool = False
+    in_scope: bool | None = None
 
 
 class ResultActionInput(BaseModel):

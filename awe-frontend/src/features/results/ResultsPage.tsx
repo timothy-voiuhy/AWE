@@ -9,6 +9,7 @@ import { useCollectionSelection } from '../selection/useCollectionSelection'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { Spinner } from '../../components/Spinner'
 import { SubdomainImportPanel } from './SubdomainImportPanel'
+import './results-scope.css'
 
 const knownCategories: Array<[string, string]> = [
   ['subdomain', 'Subdomain Enum'],
@@ -69,6 +70,7 @@ export function ResultsPage() {
   const [source, setSource] = useNavigationState(viewKey('source'), 'combined')
   const [search, setSearch] = useNavigationState(viewKey('search'), '')
   const [hideStatic, setHideStatic] = useNavigationState(viewKey('hide-static'), true)
+  const [scopeFilter, setScopeFilter] = useNavigationState<'all' | 'in' | 'out' | 'unknown'>(viewKey('scope'), 'all', value => ['all', 'in', 'out', 'unknown'].includes(String(value)))
   const importDialog = useRef<HTMLDialogElement>(null)
   const sessions = useQuery({
     queryKey: ['projects', projectId, 'sessions'],
@@ -79,7 +81,10 @@ export function ResultsPage() {
     queryKey: ['projects', projectId, 'results', sessionId],
     queryFn: () => sessionId === 'all' ? api.listProjectResults(projectId) : api.listResults(projectId, sessionId),
     enabled: Boolean(projectId),
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
+  const scopedResults = useMemo(() => (results.data || []).filter(item => scopeFilter === 'all' || (scopeFilter === 'in' ? item.in_scope === true : scopeFilter === 'out' ? item.in_scope === false : item.in_scope == null)), [results.data, scopeFilter])
   const categories = useMemo(() => {
     const known = new Set(knownCategories.map(([key]) => key))
     const extra = [...new Set(results.data?.map((item) => item.category) ?? [])]
@@ -89,12 +94,12 @@ export function ResultsPage() {
     return [...knownCategories, ...extra]
   }, [results.data])
 
-  const counts = useMemo(() => Object.fromEntries(categories.map(([key]) => [key, results.data?.filter((item) => item.category === key).length ?? 0])), [categories, results.data])
+  const counts = useMemo(() => Object.fromEntries(categories.map(([key]) => [key, scopedResults.filter((item) => item.category === key).length])), [categories, scopedResults])
   const requestedSession = searchParams.get('session')
   const currentSession = useRef(sessionId); currentSession.current = sessionId
   useEffect(() => { if (requestedSession && requestedSession !== currentSession.current) { setSessionId(requestedSession); setSource('combined') } }, [requestedSession, setSessionId, setSource])
 
-  const categoryResults = useMemo(() => results.data?.filter((item) => item.category === category) ?? [], [category, results.data])
+  const categoryResults = useMemo(() => scopedResults.filter((item) => item.category === category), [category, scopedResults])
   const sources = useMemo(() => {
     const sourceCounts = new Map<string, number>()
     categoryResults.forEach((item) => item.sources.forEach((itemSource) => sourceCounts.set(itemSource, (sourceCounts.get(itemSource) ?? 0) + 1)))
@@ -112,7 +117,7 @@ export function ResultsPage() {
     })
   }, [category, categoryResults, hideStatic, search, source])
   const selectionItems = useMemo(() => filtered.map(item => resultSelection(item, sessionId)), [filtered, sessionId])
-  const selection = useCollectionSelection(projectId, 'results', selectionItems, JSON.stringify([category, sessionId, source, search, hideStatic]), results.isSuccess)
+  const selection = useCollectionSelection(projectId, 'results', selectionItems, JSON.stringify([category, sessionId, source, search, hideStatic, scopeFilter]), results.isSuccess)
   const columns = schemas[category] ?? [{ label: 'Result', fields: [] }]
 
   function exportCsv() {
@@ -131,8 +136,9 @@ export function ResultsPage() {
     <div className="results-toolbar panel">
       <select aria-label="Result session" value={sessionId} onChange={(event) => { setSessionId(event.target.value); setSource('combined') }}><option value="all">All results</option>{sessions.data?.map((session) => <option value={session.id} key={session.id}>{session.name} · {new Date(session.started_at).toLocaleString()}</option>)}</select>
       <input aria-label="Search results" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search the current category…" />
+      <select className="result-scope-filter" aria-label="Result scope" value={scopeFilter} onChange={event => { setScopeFilter(event.target.value as typeof scopeFilter); setSource('combined') }}><option value="all">All scopes</option><option value="in">In scope only</option><option value="out">Out of scope only</option><option value="unknown">Unknown scope</option></select>
       {(category === 'crawl' || category === 'params') && <label className="result-toggle"><input type="checkbox" checked={hideStatic} onChange={(event) => setHideStatic(event.target.checked)} /> Hide static assets</label>}
-      <div className="results-header-actions"><span className="result-total">{results.data?.length ?? 0} unique</span><OptionsMenu label="Results options"><button type="button" onClick={() => importDialog.current?.showModal()}>Import subdomains</button><button type="button" onClick={exportCsv} disabled={!filtered.length}>Export CSV</button><button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'results'] })}>Refresh results</button></OptionsMenu></div>
+      <div className="results-header-actions"><span className="result-total">{scopeFilter !== 'all' ? `${scopedResults.length} of ` : ''}{results.data?.length ?? 0} unique</span><OptionsMenu label="Results options"><button type="button" onClick={() => importDialog.current?.showModal()}>Import subdomains</button><button type="button" onClick={exportCsv} disabled={!filtered.length}>Export CSV</button><button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'results'] })}>Refresh results</button></OptionsMenu></div>
     </div>
     <dialog ref={importDialog} className="results-import-dialog" aria-labelledby="results-import-title" onClick={event => { if (event.target === event.currentTarget) importDialog.current?.close() }}>
       <SubdomainImportPanel projectId={projectId} compact headingId="results-import-title" onClose={() => importDialog.current?.close()} />
@@ -146,7 +152,7 @@ export function ResultsPage() {
         <div className="result-stats"><strong>{filtered.length}</strong> shown · {categoryResults.length} unique · {sources.length} sources</div>
         {results.isFetching && <div className="empty compact"><Spinner size="small" label="Loading results…" /></div>}
         {!results.isFetching && filtered.length === 0 && <div className="empty">No results match this view.</div>}
-        {filtered.length > 0 && <div data-view-scroll={JSON.stringify(['results-table', category, sessionId, source, search, hideStatic])} data-view-ready={results.isSuccess} className="result-data-table" role="region" aria-label="Results table" tabIndex={0} onKeyDown={selection.collectionKeyDown}><table><thead><tr><th className="selection-checkbox" aria-label="Selection" />{columns.map((column) => <th key={column.label}>{column.label}</th>)}<th>Sources</th><th className="result-actions-column">Actions</th></tr></thead><tbody>{filtered.map((item, index) => <tr {...selection.rowProps(selectionItems[index])} tabIndex={0} className={item.reviewed ? 'result-reviewed' : ''} key={`${item.category}-${item.result_key}`} title={item.result_key} onClick={event => selection.select(selectionItems[index].id, event)}><td className="selection-checkbox">{selection.checkbox(selectionItems[index])}</td>{columns.map((column) => <td key={column.label}><code className={category === 'vuln' && column.label === 'Severity' ? `severity-${fieldValue(item, column.fields).toLowerCase()}` : ''}>{column.fields.length ? fieldValue(item, column.fields) : item.result_key}</code></td>)}<td>{item.sources.join(', ') || '—'}</td><td className="result-row-actions">{item.reviewed && <span title="Reviewed">✓</span>}{selection.trigger(selectionItems[index])}</td></tr>)}</tbody></table></div>}
+        {filtered.length > 0 && <div data-view-scroll={JSON.stringify(['results-table', category, sessionId, source, search, hideStatic, scopeFilter])} data-view-ready={results.isSuccess} className="result-data-table" role="region" aria-label="Results table" tabIndex={0} onKeyDown={selection.collectionKeyDown}><table><thead><tr><th className="selection-checkbox" aria-label="Selection" />{columns.map((column) => <th key={column.label}>{column.label}</th>)}<th>Sources</th><th className="result-actions-column">Actions</th></tr></thead><tbody>{filtered.map((item, index) => <tr {...selection.rowProps(selectionItems[index])} tabIndex={0} className={item.reviewed ? 'result-reviewed' : ''} key={`${item.category}-${item.result_key}`} title={item.result_key} onClick={event => selection.select(selectionItems[index].id, event)}><td className="selection-checkbox">{selection.checkbox(selectionItems[index])}</td>{columns.map((column) => <td key={column.label}><code className={category === 'vuln' && column.label === 'Severity' ? `severity-${fieldValue(item, column.fields).toLowerCase()}` : ''}>{column.fields.length ? fieldValue(item, column.fields) : item.result_key}</code></td>)}<td>{item.sources.join(', ') || '—'}</td><td className="result-row-actions">{item.reviewed && <span title="Reviewed">✓</span>}{selection.trigger(selectionItems[index])}</td></tr>)}</tbody></table></div>}
       </div>
     </section>
   </main>

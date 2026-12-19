@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 test.describe.configure({ timeout: 60000 })
+test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
 
 async function fixture(page: Page, startup?: Promise<void>) {
   const state = { websocket: false, sse: false, unavailable: false, username: 'nav-activity-fixture', analysisCount: 0, analysisRevision: 'analysis-one', ids: { websocket: 'ws-one', sse: 'sse-one' }, polls: { websocket: 0, sse: 0, analysis: 0 }, limits: [] as string[] }
@@ -12,6 +13,11 @@ async function fixture(page: Page, startup?: Promise<void>) {
     if (path === '/projects') return reply([{ id: 'nav-one', name: 'One', target: 'example.test' }, { id: 'nav-two', name: 'Two', target: 'other.test' }])
     if (path === '/projects/nav-one' || path === '/projects/nav-two') return reply({ id: path.split('/').pop(), name: 'Project', target: 'example.test' })
     if (path.endsWith('/scope')) return reply({ entries: [], include_subdomains: true })
+    if (path.endsWith('/collaborator/status')) {
+      await startup
+      if (state.unavailable) return reply({ detail: 'Inbox unavailable' }, 503)
+      return reply({ total: 0, activity_revision: 'inbox-empty' })
+    }
     if (path.endsWith('/static-analysis/status')) {
       state.polls.analysis++
       await startup

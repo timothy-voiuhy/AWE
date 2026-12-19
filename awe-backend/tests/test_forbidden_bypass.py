@@ -232,9 +232,9 @@ def test_payloads_are_unique_same_origin_targets_and_do_not_normalize_paths():
     with pytest.raises(ValueError): context({'raw_request': 'GET https://outside.invalid/ HTTP/1.1\r\n\r\n'}, 'http://lab.invalid/')
 
 
-def test_registry_transform_and_secret_redaction_contracts(tmp_path):
+def test_registry_transform_and_parameter_inspection_contracts(tmp_path):
     from awe_backend.config import Settings
-    from awe_backend.routes.transform_catalog import _graph_transforms, _redact_transform_params, _transform_seed
+    from awe_backend.routes.transform_catalog import _graph_transforms, _transform_params, _transform_seed
     from awe_backend.schemas import GraphEntity
     tool = TOOL_REGISTRY['awe_403_bypass']
     assert tool.category == 'vuln' and Path(tool.dockerfile).is_file()
@@ -247,8 +247,9 @@ def test_registry_transform_and_secret_redaction_contracts(tmp_path):
     assert manifest.id == 'docker:awe_403_bypass' and manifest.requires_approval
     assert manifest.input_types == ['url', 'endpoint', 'domain', 'subdomain'] and manifest.output_types == ['vuln']
     assert manifest.relationship_types == ['has_finding']
-    public, private = _redact_transform_params(manifest, {'url': 'https://lab.invalid/?token=secret', 'request_context': 'private-context', 'marker': MARKER})
-    assert set(public.values()) == {'[redacted]'} and private['marker'] == MARKER
+    public, private = _transform_params(manifest, {'url': 'https://lab.invalid/?token=secret', 'request_context': 'private-context', 'marker': MARKER})
+    assert public == {'url': 'https://lab.invalid/?token=secret', 'request_context': 'private-context', 'marker': MARKER}
+    assert private['marker'] == MARKER
     assert _transform_seed(GraphEntity(id='target', kind='url', label='Denied', value='https://lab.invalid/private'), 'url') == 'https://lab.invalid/private'
 
 

@@ -7,7 +7,7 @@ export const settingsKey = 'awe-settings:v1'
 export interface AppSettings {
  version: 1
  appearance: { theme: 'dark'|'light'|'system'|'midnight'|'contrast'; accent: 'blue'|'teal'|'violet'|'amber'|'rose'; uiFont: 'plex'|'system'|'arial'|'serif'; monoFont: 'plex'|'system'|'courier'; uiScale: number; density: 'compact'|'comfortable'; motion: 'system'|'reduce'|'full' }
- editor: { fontSize: number; lineHeight: number; tabSize: number; wrap: boolean; lineNumbers: boolean; pretty: boolean }
+ editor: { fontSize: number; lineHeight: number; tabSize: number; wrap: boolean; lineNumbers: boolean; lineEndings: boolean; pretty: boolean }
  terminal: { fontSize: number; scrollback: number; cursorBlink: boolean; cursorStyle: 'block'|'bar'|'underline' }
  browser: { startPage: string; defaultSession: string; zoom: number; restoreTabs: boolean; popups: 'tabs'|'block'; downloadMode: 'ask'|'automatic'; downloadDirectory: string; spellcheck: boolean; javascript: boolean; autoplay: 'gesture'|'allow'; userAgent: string; userAgents: string[]; permissions: 'ask'|'deny'; mediaPermission: 'ask'|'deny'; locationPermission: 'ask'|'deny'; notificationPermission: 'ask'|'deny'; clipboardPermission: 'ask'|'deny' }
  workspace: { sidebarCollapsed: boolean; confirmQuit: boolean }

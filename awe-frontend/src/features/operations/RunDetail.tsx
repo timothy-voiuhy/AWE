@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { runtime, type RunEvent, type ToolRun } from '../../api/runtime'
 import { RunStatus, runType } from './runPresentation'
+import { RunRequests } from './RunRequests'
+import { requestReports } from './requestTrace'
 
 function fileSize(bytes: number) {
   return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -33,13 +35,15 @@ export function RunDetail({ projectId, runId, nameFor }: { projectId: string; ru
   const associatedSessions = sessions.data?.filter(session => session.run_id === runId) || []
   const source = data?.source_metadata
   const artifactBase = `/api/v1/projects/${projectId}/runs/${runId}/artifacts`
+  const hasRequests = data?.tool_key === 'awe_403_bypass' || data?.kind.endsWith('.awe_403_bypass') || data?.kind === 'composite.probe_403_bypass' || !!requestReports(artifacts.data || []).length
+  const tabs = ['Overview', 'Logs', ...(hasRequests ? ['Requests'] : []), 'Results', 'Artifacts', 'Sessions', 'Evidence']
 
   return <article className="panel runtime-detail">
     {error && <p className="error" role="alert">{error.message}</p>}
     {!data ? <div className="runtime-empty"><b>{run.isPending ? 'Loading run…' : 'Run unavailable'}</b><p>{run.isPending ? 'Retrieving execution details and outputs.' : 'Select another run from history or try refreshing the page.'}</p></div> : <>
       <header className="run-detail-heading"><div><span className="run-type-label">{runType(data)}</span><h1>{nameFor(data)}</h1><time dateTime={data.created_at}>{new Date(data.created_at).toLocaleString()}</time></div><RunStatus status={data.status} /></header>
       <div className="run-detail-id"><span>Run</span><code>{runId}</code>{data.session_id && <Link to={`/projects/${projectId}/terminal/sessions?session=${data.session_id}`}>Open session ↗</Link>}</div>
-      <nav className="runtime-tabs" role="tablist" aria-label="Run output">{['Overview', 'Logs', 'Results', 'Artifacts', 'Sessions', 'Evidence'].map(name => <button role="tab" id={`run-tab-${name}`} aria-selected={tab === name} aria-controls="run-output-panel" className={tab === name ? 'selected' : ''} key={name} onClick={() => setTab(name)}>{name}{name === 'Artifacts' && !!artifacts.data?.length && <span>{artifacts.data.length}</span>}</button>)}</nav>
+      <nav className="runtime-tabs" role="tablist" aria-label="Run output">{tabs.map(name => <button role="tab" id={`run-tab-${name}`} aria-selected={tab === name} aria-controls="run-output-panel" className={tab === name ? 'selected' : ''} key={name} onClick={() => setTab(name)}>{name}{name === 'Artifacts' && !!artifacts.data?.length && <span>{artifacts.data.length}</span>}</button>)}</nav>
       <section id="run-output-panel" role="tabpanel" aria-labelledby={`run-tab-${tab}`} className="run-tab-content">
         {tab === 'Overview' && <>
           <p className="run-message">{data.message || (data.status === 'running' ? 'Execution is in progress. Output updates automatically.' : 'Review the recorded outputs below.')}</p>
@@ -56,6 +60,7 @@ export function RunDetail({ projectId, runId, nameFor }: { projectId: string; ru
           <div className="run-console"><header><span><i aria-hidden="true" />Recorded output</span><small>{events.length} events shown</small></header><pre className="runtime-log">{events.length ? events.map(event => <span className={`run-log-line stream-${event.stream}`} key={event.sequence}><small>{event.sequence} · {event.stream}</small><span>{event.data.replace(/\n$/, '')}</span></span>) : <span className="run-log-placeholder">{logs.isPending ? 'Loading output…' : search ? 'No output matches your search.' : 'No output recorded yet.'}</span>}</pre></div>
           <footer className="run-output-footer"><span>Output refreshes automatically.</span><button className="subtle" disabled={!logs.data?.events.length} onClick={() => { setHistory(previous => [...previous, ...(logs.data?.events || [])].slice(-1000)); setCursor(logs.data?.cursor || 0) }}>Load next output</button></footer>
         </>}
+        {tab === 'Requests' && <RunRequests projectId={projectId} runId={runId} artifacts={artifacts.data || []} active={['running', 'queued'].includes(data.status)} truncated={data.artifacts_truncated} onRefresh={() => { refresh.mutate(); qc.invalidateQueries({ queryKey: ['run-request-report', projectId, runId] }) }} refreshing={refresh.isPending} />}
         {tab === 'Results' && <><div className="run-section-heading"><div><b>Structured results</b><p>Parsed output and graph ingestion details.</p></div><Link className="button-link subtle" to={`/projects/${projectId}/results`}>Open Results ↗</Link></div>{data.parsing_status && <p className="muted">Parsing: {data.parsing_status.replaceAll('_', ' ')}</p>}{data.result && Object.keys(data.result).length ? <pre className="run-json">{JSON.stringify(data.result, null, 2)}</pre> : <div className="runtime-empty"><b>No structured results</b><p>This run may produce logs, files, or an interactive session. Review those outputs and save your interpretation as evidence.</p></div>}</>}
         {tab === 'Artifacts' && <>
           <div className="run-section-heading"><div><b>Collected files</b><p>Downloads and previews from this run.</p></div><button className="subtle" onClick={() => refresh.mutate()} disabled={refresh.isPending}>{refresh.isPending ? 'Collecting…' : 'Refresh artifacts'}</button></div>

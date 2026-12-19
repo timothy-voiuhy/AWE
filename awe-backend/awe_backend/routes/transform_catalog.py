@@ -134,7 +134,7 @@ def _graph_transforms(settings: Settings, project_dir: Path | None = None) -> li
         "tlsx": "Collect TLS certificates and fingerprints",
         "testssl": "Assess TLS protocols and cryptographic weaknesses",
         "theharvester": "Collect email, name, IP, URL, and subdomain OSINT",
-        "gitleaks": "Find redacted secrets in repository history",
+        "gitleaks": "Find secrets in repository history",
         "whatweb": "Fingerprint web technologies and versions",
         "s3scanner": "Check cloud bucket permissions",
         "wpscan": "Enumerate WordPress components and findings",
@@ -266,9 +266,9 @@ def _normalise_composite_results(manifest: TransformManifest, parsed: list) -> l
     return list(merged.values())
 
 
-def _redact_transform_params(manifest: TransformManifest, params: dict) -> tuple[dict, dict]:
+def _transform_params(manifest: TransformManifest, params: dict) -> tuple[dict, dict]:
     secret_keys = {str(item.get("key")) for item in manifest.parameters if item.get("type") == "secret" or item.get("default") == "secret" or item.get("sensitive") is True}
     return (
-        {key: ("[redacted]" if key in secret_keys else value) for key, value in params.items()},
+        dict(params),
         {key: value for key, value in params.items() if key in secret_keys and value not in (None, "", "[redacted]")},
     )

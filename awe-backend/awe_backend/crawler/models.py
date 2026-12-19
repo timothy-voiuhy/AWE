@@ -141,8 +141,7 @@ class CrawlOptions(BaseModel):
 
 def public_options(options: CrawlOptions) -> dict:
     value = options.model_dump()
-    value['personas'] = [{'name': p.name, 'session_id': p.session_id, 'authenticated': bool(p.login_url or p.steps or p.storage_state or p.headers or p.params),
-                          'login_url': p.login_url, 'success_selector': p.success_selector, 'steps_count': len(p.steps)} for p in options.personas]
-    value['field_values'] = {name: '[configured]' for name in options.field_values}
-    value['definitions'] = [{'format': item.get('format', 'auto'), 'name': item.get('name', 'API definition')} for item in options.definitions]
+    for persona, original in zip(value['personas'], options.personas):
+        persona['authenticated'] = bool(original.login_url or original.steps or original.storage_state or original.headers or original.params)
+        persona['steps_count'] = len(original.steps)
     return value

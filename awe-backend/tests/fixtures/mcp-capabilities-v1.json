@@ -362,6 +362,176 @@
       "schema_sha256": "95010e9972aceddccce5d62dd5267b25bf1be653965b06dab19bc49a2ac129a2"
     },
     {
+      "name": "awe.collaborator.capabilities",
+      "module": "collaborator",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/collaborator/capabilities",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.collaborator.correlations",
+      "module": "collaborator",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/collaborator/correlations",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "ad3ba713a2adca88212a7bb4ea589226bdec91c91e616d122acfbf6199af3f60"
+    },
+    {
+      "name": "awe.collaborator.create_correlation",
+      "module": "collaborator",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/collaborator/correlations",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "c3877d148d023fd1efdcf7390be1d733fc2d69a3cdde47e759681f039e9c38ae"
+    },
+    {
+      "name": "awe.collaborator.create_provider",
+      "module": "collaborator",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/collaborator/providers",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "20407e1df1c886cbc982630abcd7da40a1262fa6fbe751e6bcc763afa0164763"
+    },
+    {
+      "name": "awe.collaborator.delete_interaction",
+      "module": "collaborator",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/collaborator/interactions/{interaction_id}",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "f7041eafdddd509fd3a534322d7aaa8fec8641df4342b5e956becfe7e5037ead"
+    },
+    {
+      "name": "awe.collaborator.evidence",
+      "module": "collaborator",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/collaborator/interactions/{interaction_id}/evidence",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "effce83e8ce182340b02652f3b808637f2abb6f97d70ea19b2e4d9a571bc6b4d"
+    },
+    {
+      "name": "awe.collaborator.export",
+      "module": "collaborator",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/collaborator/export",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "985f82978be1bbbba6bc009ce944f70e0ffc6dc190d8c7477b1fda2940b4f92c"
+    },
+    {
+      "name": "awe.collaborator.import_interactions",
+      "module": "collaborator",
+      "method": "POST",
+      "path": "/api/v1/projects/{project_id}/collaborator/providers/{provider_id}/interactions",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "0198dd92d2e43638166df687327b0907cdcfb278e17a8e3412668def5864c212"
+    },
+    {
+      "name": "awe.collaborator.interaction",
+      "module": "collaborator",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/collaborator/interactions/{interaction_id}",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "effce83e8ce182340b02652f3b808637f2abb6f97d70ea19b2e4d9a571bc6b4d"
+    },
+    {
+      "name": "awe.collaborator.interactions",
+      "module": "collaborator",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/collaborator/interactions",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "985f82978be1bbbba6bc009ce944f70e0ffc6dc190d8c7477b1fda2940b4f92c"
+    },
+    {
+      "name": "awe.collaborator.providers",
+      "module": "collaborator",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/collaborator/providers",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.collaborator.prune_expired",
+      "module": "collaborator",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project_id}/collaborator/expired",
+      "permission": "admin",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "40d5c2094ebb242ccc7529f75d0cc14f0e6045f16d22fa61df916c5197f552f0"
+    },
+    {
+      "name": "awe.collaborator.review",
+      "module": "collaborator",
+      "method": "PATCH",
+      "path": "/api/v1/projects/{project_id}/collaborator/interactions/{interaction_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "6520a2879c0430d3868bcb82253b9abce5dc59c10bc4e396a7d902a412f06a51"
+    },
+    {
+      "name": "awe.collaborator.settings",
+      "module": "collaborator",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/collaborator/settings",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "8e591de2416b572088875a32500e69f130dc7bba8d8dec707b23ae12b1fcfb5b"
+    },
+    {
+      "name": "awe.collaborator.status",
+      "module": "collaborator",
+      "method": "GET",
+      "path": "/api/v1/projects/{project_id}/collaborator/status",
+      "permission": "read",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "dab01b34c6088d7dc60c90cafba88ef341811a8fd8ce44695568f5bca6e1e54f"
+    },
+    {
+      "name": "awe.collaborator.update_correlation",
+      "module": "collaborator",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/collaborator/correlations/{correlation_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "b9b9213fa4da6a7ceca1a7f95af9063dcdd3c8f9bff6e9bf7e968191294f4691"
+    },
+    {
+      "name": "awe.collaborator.update_provider",
+      "module": "collaborator",
+      "method": "PUT",
+      "path": "/api/v1/projects/{project_id}/collaborator/providers/{provider_id}",
+      "permission": "write",
+      "global_only": false,
+      "stateless": false,
+      "schema_sha256": "ac9526ff1a4698abbe58048b2022a2ba5f6ef75f16858ac2e383146f9bc5eedd"
+    },
+    {
       "name": "awe.comparer.compare",
       "module": "comparer",
       "method": "POST",

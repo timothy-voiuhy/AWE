@@ -30,8 +30,8 @@ retrieval payloads are included in this suite.
 ## Request contexts
 
 The primary and peer contexts are secret JSON parameters. They are passed through
-the container environment, omitted from the command, and redacted from stored run
-parameters. They support `headers`, `method`, `body`, and a same-origin `url`.
+the container environment and omitted from the command. Stored run parameters
+retain their original values for inspection. Contexts support `headers`, `method`, `body`, and a same-origin `url`.
 
 ```json
 {

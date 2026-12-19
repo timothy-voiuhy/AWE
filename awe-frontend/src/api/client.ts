@@ -78,6 +78,7 @@ export interface StoredResult {
   sources: string[]
   created_at: string
   reviewed: boolean
+  in_scope?: boolean | null
 }
 export type ReportTemplate = 'hackerone' | 'bugcrowd' | 'general'
 export type ReportSeverity = 'informational' | 'low' | 'medium' | 'high' | 'critical'

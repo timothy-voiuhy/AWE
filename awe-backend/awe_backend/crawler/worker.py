@@ -77,7 +77,7 @@ async def crawl(settings, project_id, identifier, state):
         message = 'Crawl ' + status
         await asyncio.to_thread(store.recover, identifier)
     except Exception as error:
-        message = engine.redact(error) if engine else type(error).__name__ + ': crawler runtime could not start'
+        message = engine.diagnostic_message(error) if engine else type(error).__name__ + ': crawler runtime could not start'
         await asyncio.to_thread(store.event, identifier, message, 'error')
     finally:
         if connector: await connector.close()

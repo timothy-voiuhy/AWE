@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { boundedRelationships, LAYOUT_TIMEOUT_MS, MAX_RENDER_EDGES, previewPositions, validPosition, type LayoutRequest, type LayoutResult } from '../src/features/network/graphPerformance'
+import { boundedRelationships, graphRenderSignatures, LAYOUT_TIMEOUT_MS, MAX_RENDER_EDGES, previewPositions, stableNodeWindow, validPosition, type LayoutRequest, type LayoutResult } from '../src/features/network/graphPerformance'
 import { startGraphLayout } from '../src/features/network/graphLayout'
-import type { GraphRelationship } from '../src/api/client'
+import type { GraphEntity, GraphRelationship } from '../src/api/client'
 
 function edge(id: number, source: number, target: number): GraphRelationship {
   return { id: `e${id}`, source_id: `n${source}`, target_id: `n${target}`, kind: 'linked', label: '', data: {}, source: 'derived', confidence: 1, provenance: [] }
@@ -23,6 +23,29 @@ describe('bounded graph views', () => {
     expect(boundedRelationships([edge(0, 0, 1)], new Set(['n0'])).total).toBe(0)
     expect(boundedRelationships([], new Set()).edges).toEqual([])
     expect(boundedRelationships([edge(0, 0, 0)], new Set(['n0'])).edges).toHaveLength(1)
+  })
+  it('keeps the rendered window and bounded links through activity reordering', () => {
+    const nodes = Array.from({ length: 500 }, (_, i) => ({ id: `n${i}`, kind: i ? 'observation' : 'service', label: `Node ${i}` } as GraphEntity))
+    const initial = stableNodeWindow(nodes, [])
+    const reordered = stableNodeWindow([...nodes].reverse(), initial.map(node => node.id))
+    expect(new Set(reordered.map(node => node.id))).toEqual(new Set(initial.map(node => node.id)))
+    const selected = stableNodeWindow(nodes, reordered.map(node => node.id), 'n499')
+    expect(selected).toHaveLength(350)
+    expect(selected.map(node => node.id)).toEqual(expect.arrayContaining(['n0', 'n499']))
+    const edges = Array.from({ length: 3000 }, (_, i) => edge(i, 0, i % 20 + 1))
+    const ids = new Set(nodes.map(node => node.id)), first = boundedRelationships(edges, ids)
+    const next = boundedRelationships([...edges].reverse(), ids, [], MAX_RENDER_EDGES, first.edges.map(edge => edge.id))
+    expect(new Set(next.edges.map(edge => edge.id))).toEqual(new Set(first.edges.map(edge => edge.id)))
+    const extra = edge(3001, 0, 499)
+    expect(boundedRelationships([extra, ...edges], ids, [], MAX_RENDER_EDGES, first.edges.map(edge => edge.id)).edges).toContain(extra)
+  })
+  it('ignores metadata and order while detecting changes to displayed fields', () => {
+    const nodes = [{ id: 'n0', kind: 'service', label: 'Service', source: 'derived', data: {} }, { id: 'n1', kind: 'endpoint', label: '/a|b:c', source: 'derived', data: {} }] as GraphEntity[]
+    const links = [edge(1, 0, 1), edge(2, 1, 0)]
+    const before = graphRenderSignatures(nodes, links)
+    expect(graphRenderSignatures([...nodes].reverse().map(node => ({ ...node, data: { last_seen: 'new' } })), [...links].reverse())).toEqual(before)
+    expect(graphRenderSignatures([nodes[0], { ...nodes[1], label: '/changed' }], links).nodes).not.toBe(before.nodes)
+    expect(graphRenderSignatures(nodes, [{ ...links[0], target_id: 'n0' }, links[1]]).edges).not.toBe(before.edges)
   })
   it('uses deterministic finite positions without overlapping 10,000 nodes', () => {
     const nodes = Array.from({ length: 10000 }, (_, i) => ({ id: `n${i}`, kind: 'subdomain' }))

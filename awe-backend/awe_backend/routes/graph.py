@@ -57,7 +57,7 @@ import threading
 from .dependencies import get_docker_operation_manager, get_docker_service, get_project_store, get_repository_factory
 from .network_builder import _network_graph
 from .stores import _evidence_store, _graph_store
-from .transform_catalog import _graph_result_edge, _graph_result_kind, _graph_result_value, _graph_transforms, _load_project_transforms, _normalise_composite_results, _redact_transform_params, _save_project_transforms, _transform_seed
+from .transform_catalog import _graph_result_edge, _graph_result_kind, _graph_result_value, _graph_transforms, _load_project_transforms, _normalise_composite_results, _transform_params, _save_project_transforms, _transform_seed
 from .transform_catalog import _transform_input_values
 from fastapi import APIRouter
 
@@ -711,7 +711,7 @@ def _complete_graph_transform(
             "operation_output_dir": str(output_dir), "parsed_count": len(graph_results),
             "ingested_count": count, "result_count": result_count,
             "stages": [stage.model_dump() for stage in transform.stages],
-            "parameters": _redact_transform_params(transform, params)[0],
+            "parameters": _transform_params(transform, params)[0],
         },
     )
     evidence = evidence_store.upsert_source(project_id, evidence_payload)
@@ -844,9 +844,9 @@ def start_graph_transform(project_id: str, payload: TransformStart, store: Proje
                 source = _GRAPH_TRANSFORM_SECRETS.get(payload.source_job_id or '', {})
                 params['context_origin'] = source.get('context_origin') or source.get('url') or params.get('url', '')
         operation = _launch_graph_transform_operation(project_id, project_dir, project.target, investigation.id, transform, payload.entity_ids, selected[0].id, params, job_id, docker_operations, docker_service, repositories)
-        safe_params, secret_params = _redact_transform_params(transform, params)
+        stored_params, secret_params = _transform_params(transform, params)
         _GRAPH_TRANSFORM_SECRETS[job_id] = secret_params
-        job = TransformJob(id=job_id, project_id=project_id, investigation_id=investigation.id, transform_id=transform.id, status="queued", entity_ids=payload.entity_ids, source_job_id=payload.source_job_id, operation_id=operation.id, parameters=safe_params, created_at=datetime.now(timezone.utc))
+        job = TransformJob(id=job_id, project_id=project_id, investigation_id=investigation.id, transform_id=transform.id, status="queued", entity_ids=payload.entity_ids, source_job_id=payload.source_job_id, operation_id=operation.id, parameters=stored_params, created_at=datetime.now(timezone.utc))
         _GRAPH_TRANSFORM_JOBS[job.id] = job
         _save_project_transform_jobs(project_dir, project_id)
         return job

@@ -33,6 +33,15 @@ describe('application settings contracts', () => {
   expect(upgraded.browser.userAgents).toEqual([]); expect(upgraded.browser.userAgent).toBe('Existing browser/1')
   expect(upgraded).toEqual(native.validateSettings(settings))
  })
+ it('upgrades existing editor preferences with optional line-ending markers disabled', () => {
+  const settings = JSON.parse(JSON.stringify(defaultSettings()))
+  delete settings.editor.lineEndings
+  const upgraded = validateSettings(settings)
+  expect(upgraded.editor.lineEndings).toBe(false)
+  expect(upgraded).toEqual(native.validateSettings(settings))
+  settings.editor.lineEndings = true
+  expect(validateSettings(settings).editor.lineEndings).toBe(true)
+ })
  it('deduplicates collections and copies them independently of inputs and defaults', () => {
   const settings = defaultSettings(); settings.browser.userAgents = ['Browser/1', 'Browser/2', 'Browser/1']; settings.browser.userAgent = 'Browser/2'
   const clean = validateSettings(settings)

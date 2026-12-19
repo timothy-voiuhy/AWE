@@ -215,7 +215,8 @@ def test_chaining_binds_inherited_credentials_to_their_source_origin(monkeypatch
     assert parameters['url'] == 'https://new.lab'
     assert parameters['context_origin'] == 'https://old.lab/private'
     assert 'targets' not in parameters
-    assert result.parameters['context_origin'] == result.parameters['request_context'] == '[redacted]'
+    assert result.parameters['context_origin'] == parameters['context_origin']
+    assert result.parameters['request_context'] == parameters['request_context']
 
 
 def test_single_url_cli_remains_backward_compatible_and_batch_cli_reads_file(server, tmp_path):
@@ -297,9 +298,9 @@ def test_real_httpx_to_bypasser_composite_persists_results_graph_and_artifacts(t
     repo = Mock()
     checked = []
     def launch(**options):
-        # Secrets must be redacted even while an earlier, non-credentialed stage runs.
+        # Stored parameters remain inspectable throughout a composite run.
         metadata = manager._outputs[operation].metadata()
-        assert metadata['parameters']['request_context'] == '[redacted]'
+        assert metadata['parameters']['request_context'] == params['request_context']
         checked.append(options['image'])
         return client.containers.run(**options, network='host')
     service_client = SimpleNamespace(images=client.images, containers=SimpleNamespace(run=launch))

@@ -10,6 +10,7 @@ export function builtinActions(native: boolean): SelectionAction[] {
     ...(['repeater', 'intruder'] as const).map(id => ({ id, label: `Send to ${id === 'repeater' ? 'Repeater' : 'Intruder'}`, group: 'send' as const, available: trafficOnly, execute: command(id) })),
     { id: 'crawl', label: 'Crawl from here', group: 'send', available: context => !!browserUrl(context.items[0]), execute: command('crawl') },
     { id: 'evidence', label: 'Save evidence', group: 'send', multiple: true, available: trafficOnly, execute: command('evidence') },
+    { id: 'collaborator-reference', label: 'Link Collaborator reference…', group: 'send', available: context => !!browserUrl(context.items[0]), execute: command('collaborator-reference') },
     { id: 'service-network', label: 'Add to service network…', group: 'send', multiple: true, available: context => targetLimit(context), execute: command('service-network') },
     { id: 'service-entry-point', label: 'Mark as service entry point…', group: 'send', multiple: true, available: context => context.items.every(item => item.urls.length > 0) && (selectionTargets(context, ['url', 'endpoint']).length <= 100 || 'Choose up to 100 entry points'), execute: command('service-entry-point') },
     { id: 'copy', label: 'Copy selected values', group: 'copy', multiple: true, execute: command('copy') },

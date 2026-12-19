@@ -155,6 +155,27 @@ identifier for replay with the original target and private context. Artifacts ar
 `403-bypass-report.json` and `403-bypass-evidence.jsonl`; they include statuses,
 body hashes/sizes, timings, HTTP versions, header names, coverage, and stop reasons.
 
+### Request tracing
+
+Open **Tool runs**, select the run, then open **Requests** to inspect recorded
+transport requests, including baselines, controls, repeats, and failed attempts.
+Search by URL, method, status, purpose, or request ID, then expand a request to
+see its request line, ordered headers, timestamp, delivery state, and response
+timing. Batch reports retain target-specific request IDs; composite runs can
+contain multiple selectable reports. The report can also be downloaded.
+
+Traces preserve the escaped path and HTTP version. Query values, all supplied
+header values, and bodies are redacted; generated Host, Content-Length, and
+Connection values are shown. Body size and hash remain available. A send failure
+is marked as delivery uncertain because some bytes may already have reached the
+server. A completed send does not establish that the server processed it.
+
+Tracing is included automatically in the existing report and JSONL evidence
+artifacts. During a batch, reports become available as targets finish; use
+**Refresh requests** to collect the latest files. Older reports display their
+existing metadata without reconstructing missing request details. Rebuild the
+403 bypasser image to capture traces in new runs.
+
 Per-target defaults: 128 total requests, 180 seconds overall, 5 seconds per request,
 0.1 seconds between requests, 1 MiB per response, and 20 findings. The form exposes
 bounded overrides. A budget-limited run is explicitly incomplete. A 429/503 probe
@@ -172,7 +193,7 @@ docker run --rm -v "$PWD/discovered-urls.txt:/input/input.txt:ro" -v "$PWD/bypas
 
 For credentials, markers, or sensitive URLs, pass a JSON configuration through the
 `AWE_403_BYPASS_CONFIG` environment variable instead of command-line arguments.
-AWE's tool/transform adapter does this automatically and redacts stored secret parameters.
+AWE's tool/transform adapter does this automatically. Stored run parameters retain their original values for inspection.
 
 HTTP/2/3 comparisons, ambiguous request framing, credential guessing, redirect-driven
 exploration of unlisted origins, and automated exploitation after a successful bypass are

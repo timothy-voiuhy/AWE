@@ -35,7 +35,7 @@ def test_settings_reject_invalid_updates_atomically(patch):
     assert original == DEFAULTS
 
 
-def test_bounded_logs_redact_credentials_and_handle_restart_and_expired_cursor():
+def test_bounded_logs_preserve_credentials_and_handle_restart_and_expired_cursor():
     ring = RuntimeLog(capacity=3)
     for index in range(5):
         record = logging.LogRecord('proxy.test', logging.INFO, '', 0,
@@ -44,7 +44,8 @@ def test_bounded_logs_redact_credentials_and_handle_restart_and_expired_cursor()
     result = ring.snapshot(after=1, session_id=ring.session_id)
     assert result['truncated']
     assert [row['id'] for row in result['entries']] == [3, 4, 5]
-    assert all('password' not in row['message'] and 'secret' not in row['message'] for row in result['entries'])
+    assert [row['message'] for row in result['entries']] == [
+        f'GET https://user:password@example.test/path?token=secret#{index}' for index in range(2, 5)]
     assert ring.snapshot(after=500, session_id='old-process')['reset']
     first = ring.snapshot(limit=2)
     assert [row['id'] for row in first['entries']] == [4, 5]

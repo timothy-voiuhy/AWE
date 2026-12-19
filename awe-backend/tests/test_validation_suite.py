@@ -125,7 +125,7 @@ def test_coverage_metadata_and_api_match_the_registry():
     assert all(row['area'] in generated for row in data['rows'])
 
 
-def test_graph_evidence_redacts_native_request_contexts(tmp_path):
+def test_graph_evidence_preserves_run_parameters(tmp_path):
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
     from awe_backend.projects import ProjectStore
@@ -142,17 +142,16 @@ def test_graph_evidence_redacts_native_request_contexts(tmp_path):
         callback = manager.start_tool.call_args.args[4]
         callback([], tmp_path)
         parameters = evidence.call_args.args[2].data['parameters']
-        assert parameters['request_context'] == parameters['peer_context'] == parameters['marker'] == '[redacted]'
-        assert parameters['url'] == '[redacted]'
+        assert parameters == payload.params
 
 
 def test_native_urls_are_sensitive_without_hiding_the_editable_field():
     from awe_backend.schemas import TransformManifest
-    from awe_backend.routes.transform_catalog import _redact_transform_params
+    from awe_backend.routes.transform_catalog import _transform_params
     tool = TOOL_REGISTRY['awe_cors']
     manifest = TransformManifest(id='docker:awe_cors', tool_key='awe_cors', display_name=tool.display_name, parameters=tool.param_spec())
-    public, private = _redact_transform_params(manifest, {'url': 'https://lab.invalid/?token=private-query-token'})
-    assert public['url'] == '[redacted]' and 'private-query-token' in private['url']
+    public, private = _transform_params(manifest, {'url': 'https://lab.invalid/?token=private-query-token'})
+    assert public['url'] == private['url'] == 'https://lab.invalid/?token=private-query-token'
     assert next(spec for spec in tool.param_spec() if spec['key'] == 'url')['type'] == 'text'
 
 
@@ -184,7 +183,8 @@ def test_chaining_preserves_credentials_but_uses_the_new_selected_target(monkeyp
     params = launch.call_args.args[7]
     assert params['url'] == 'https://lab.invalid/current'
     assert 'Bearer fixture' in params['request_context']
-    assert result.parameters['url'] == result.parameters['request_context'] == '[redacted]'
+    assert result.parameters['url'] == params['url']
+    assert result.parameters['request_context'] == params['request_context']
 
 
 def test_cli_bad_context_is_retained_without_secret_leak(tmp_path):

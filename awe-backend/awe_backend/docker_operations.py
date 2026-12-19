@@ -496,9 +496,7 @@ class DockerOperationManager:
         from .config import get_settings
         environment["AWE_TRANSCRIPT_MAX_BYTES"] = str(get_settings().run_log_max_bytes)
         if oid in self._outputs:
-            protected = set(tool.credential_fields) | {str(s.get("key")) for s in tool.param_spec() if s.get("type") == "secret"}
-            protected.update(self._outputs[oid].metadata().get('secret_parameter_keys', []))
-            self._outputs[oid].update(artifact_paths=list(tool.artifact_paths), execution_kind=tool.execution_kind, output_channels=list(tool.output_channels), source_metadata=tool.source_metadata, parsing_status="pending" if "structured" in tool.output_channels else "not_requested", tool_key=key, image=tool.image, parameters={k: "[redacted]" if k in protected else v for k, v in params.items()})
+            self._outputs[oid].update(artifact_paths=list(tool.artifact_paths), execution_kind=tool.execution_kind, output_channels=list(tool.output_channels), source_metadata=tool.source_metadata, parsing_status="pending" if "structured" in tool.output_channels else "not_requested", tool_key=key, image=tool.image, parameters=dict(params))
         volumes = {
             str(self._docker_host_path(Path(source))): mount
             for source, mount in tool.get_volumes(str(output_dir), str(input_dir) if input_dir else None).items()

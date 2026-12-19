@@ -41,6 +41,7 @@ import { RunWorkspace } from './features/operations/RunWorkspace'
 const AppSettingsPage = lazy(() => import('./features/settings/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const CrawlerPage = lazy(() => import('./features/crawler/CrawlerPage').then(m => ({ default: m.CrawlerPage })))
 const StaticAnalysisPage = lazy(() => import('./features/static-analysis/StaticAnalysisPage').then(m => ({ default: m.StaticAnalysisPage })))
+const CollaboratorPage = lazy(() => import('./features/collaborator/CollaboratorPage').then(m => ({ default: m.CollaboratorPage })))
 const ProxyPage = lazy(() => import('./features/proxy/ProxyPage'))
 const ComparerPage = lazy(() => import('./features/utilities/ComparerPage').then(m => ({ default: m.ComparerPage })))
 const DecoderPage = lazy(() => import('./features/utilities/DecoderPage').then(m => ({ default: m.DecoderPage })))
@@ -74,6 +75,7 @@ const workspaceNav = [
   { path: '/history', label: 'History', glyph: '⊟', icon: '/assets/icons/http.png' },
   { path: '/crawler', label: 'Crawler', glyph: '⌘' },
   { path: '/static-analysis', label: 'Static analysis', glyph: '⌕', activity: 'static-analysis' },
+  { path: '/collaborator', label: 'Collaborator', glyph: '⇥', activity: 'collaborator' },
   { path: '/sitemap', label: 'Site Map', glyph: '◫', icon: '/assets/icons/sitemap.png' },
   { path: '/network', label: 'Network', glyph: '⊗', icon: '/assets/icons/network.png', children: [
     { path: '/network/services', label: 'Service networks', glyph: '◇' },
@@ -219,6 +221,7 @@ export function App() {
         <Route path="/projects/:projectId/models" element={<ModelsPage />} />
         <Route path="/projects/:projectId/crawler" element={<CrawlerPage />} />
         <Route path="/projects/:projectId/static-analysis" element={<StaticAnalysisPage />} />
+        <Route path="/projects/:projectId/collaborator" element={<CollaboratorPage />} />
         <Route path="/projects/:projectId/sitemap" element={<SiteMapPage />} />
         <Route path="/projects/:projectId/network" element={<NetworkGraphPage />} />
         <Route path="/projects/:projectId/network/services" element={<ServiceNetworksPage />} />

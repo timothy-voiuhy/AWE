@@ -84,7 +84,7 @@ class CrawlStore:
     def create(self, options: CrawlOptions, scope: dict):
         identifier = secrets.token_hex(16)
         metadata = {'id': identifier, 'name': options.name, 'status': 'queued', 'created_at': now(), 'updated_at': now(),
-                    'options': public_options(options), 'message': 'Waiting to start', 'requests_sent': 0, 'elapsed_seconds': 0,
+                    'message': 'Waiting to start', 'requests_sent': 0, 'elapsed_seconds': 0,
                     'last_error': '', 'auth_recoveries': 0, 'stop_reason': ''}
         with self.connect(write=True) as db:
             db.execute('INSERT INTO runs VALUES(?,?,?,?)', (identifier, dumps(metadata), self.seal(options.model_dump()), dumps(scope)))
@@ -96,18 +96,23 @@ class CrawlStore:
         if row is None: raise KeyError('Crawl not found')
         return row
 
-    def get(self, identifier):
+    def get(self, identifier, *, include_options=True):
         with self.connect() as db:
-            value = json.loads(self._row(db, identifier)['metadata'])
+            record = self._row(db, identifier)
+            value = json.loads(record['metadata'])
+            # Read complete settings from the encrypted config, including older
+            # runs whose metadata only contains a summary of their options.
+            if include_options:
+                value['options'] = public_options(CrawlOptions.model_validate(self.unseal(record['config'])))
             value['tasks'] = {row['status']: row['n'] for row in db.execute('SELECT status,COUNT(*) AS n FROM tasks WHERE run=? GROUP BY status', (identifier,))}
             value['states'] = db.execute('SELECT COUNT(*) FROM states WHERE run=?', (identifier,)).fetchone()[0]
             value['responses'] = db.execute('SELECT COUNT(*) FROM requests WHERE run=?', (identifier,)).fetchone()[0]
             value['skipped'] = db.execute("SELECT COUNT(*) FROM edges WHERE run=? AND reason!=''", (identifier,)).fetchone()[0]
             return value
 
-    def list(self):
+    def list(self, *, include_options=True):
         with self.connect() as db: identifiers = [row[0] for row in db.execute('SELECT id FROM runs ORDER BY rowid DESC LIMIT 200')]
-        return [self.get(identifier) for identifier in identifiers]
+        return [self.get(identifier, include_options=include_options) for identifier in identifiers]
 
     def private(self, identifier):
         with self.connect() as db:
@@ -118,14 +123,14 @@ class CrawlStore:
         with self.connect(write=True) as db:
             self._row(db, identifier)
             db.execute('UPDATE runs SET config=? WHERE id=?', (self.seal(options.model_dump()), identifier))
-        return self.update(identifier, options=public_options(options))
+        return self.update(identifier)
 
-    def update(self, identifier, **patch):
+    def update(self, identifier, *, include_options=True, **patch):
         with self.connect(write=True) as db:
             value = json.loads(self._row(db, identifier)['metadata'])
             value.update(patch, updated_at=now())
             db.execute('UPDATE runs SET metadata=? WHERE id=?', (dumps(value), identifier))
-        return self.get(identifier)
+        return self.get(identifier, include_options=include_options)
 
     def event(self, identifier, message, level='info'):
         with self.connect(write=True) as db:
@@ -170,10 +175,10 @@ class CrawlStore:
             if uncertain: db.execute("UPDATE tasks SET status='queued' WHERE run=? AND status='uncertain'", (identifier,))
 
     def recover_all(self):
-        for item in self.list():
+        for item in self.list(include_options=False):
             if item['status'] in ACTIVE:
                 self.recover(item['id'])
-                self.update(item['id'], status='interrupted', message='Backend stopped. Resume to continue the saved frontier.')
+                self.update(item['id'], include_options=False, status='interrupted', message='Backend stopped. Resume to continue the saved frontier.')
 
     def state(self, identifier, persona, url, signature, title, data, maximum):
         with self.connect(write=True) as db:

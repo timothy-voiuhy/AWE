@@ -42,7 +42,7 @@ def test_store_frontier_recovery_and_private_settings(tmp_path):
     store = CrawlStore(tmp_path, 'test-key')
     options = CrawlOptions(seeds=['https://example.test/'], personas=[Persona(name='user', password='sensitive-value')])
     run = store.create(options, {'entries':[]})
-    assert 'sensitive-value' not in str(run)
+    assert run['options']['personas'][0]['password'] == 'sensitive-value'
     first = {'url':options.seeds[0], 'persona':0, 'kind':'page', 'depth':0}
     assert store.enqueue(run['id'], first, 100)
     assert not store.enqueue(run['id'], first, 100)

@@ -8,7 +8,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, type GraphBundle, type GraphEntity, type GraphRelationship } from '../../api/client'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import { Spinner } from '../../components/Spinner'
-import { boundedRelationships, MAX_RENDER_NODES, previewPositions, validPosition, type LayoutMode, type LayoutResult } from './graphPerformance'
+import { boundedRelationships, edgeRenderData, graphRenderSignatures, MAX_RENDER_EDGES, MAX_RENDER_NODES, nodeRenderData, previewPositions, stableNodeWindow, validPosition, type LayoutMode, type LayoutResult } from './graphPerformance'
 import { startGraphLayout } from './graphLayout'
 import { collisionFreeLabels, type LabelSide } from './graphSpacing'
 import { GraphMagnifier } from './GraphMagnifier'
@@ -107,6 +107,8 @@ function ProjectNetworkGraph() {
   const canvasSnapshotRef = useRef<{ graphKey: string; layoutKey: string; positions: Record<string, { x: number; y: number }>; settled: boolean; zoom: number; pan: { x: number; y: number } } | null>(null)
   const requestLayoutRef = useRef<(() => void) | null>(null)
   const cancelLayoutRef = useRef<(() => void) | null>(null)
+  const syncGraphRef = useRef<(() => void) | null>(null)
+  const renderWindowRef = useRef<{ key: string; nodes: string[]; edges: string[] }>({ key: '', nodes: [], edges: [] })
   const [layoutStatus, setLayoutStatus] = useState<'ready' | 'running' | 'fallback'>('ready')
   const [relationshipPage, setRelationshipPage] = useState(1)
   const [identityPage, setIdentityPage] = useState(1)
@@ -436,32 +438,31 @@ function ProjectNetworkGraph() {
       return !search || `${item.label} ${item.value} ${item.kind}`.toLowerCase().includes(search) || JSON.stringify(item.data).toLowerCase().includes(search)
     })
   }, [graphView?.entities, deferredQuery, kind, analysisEntityIds])
-  const visibleEntities = useMemo(() => {
-    if (filteredEntities.length <= MAX_RENDER_NODES) return filteredEntities
-    const root = filteredEntities.find(item => item.kind === 'target' || item.kind === 'service')
-    const selected = selectedId ? filteredEntities.find(item => item.id === selectedId) : undefined
-    const prioritized = [root, selected, ...filteredEntities].filter((item): item is GraphEntity => Boolean(item))
-    const included = new Set([...new Map(prioritized.map(item => [item.id, item])).values()].slice(0, MAX_RENDER_NODES).map(item => item.id))
-    // Selection inside the current window must not reorder/rebuild the renderer.
-    return filteredEntities.filter(item => included.has(item.id))
-  }, [filteredEntities, selectedId])
-  const renderSignature = useMemo(() => visibleEntities.map(item => `${item.id}:${item.label}:${item.kind}`).join('|'), [visibleEntities])
-  const renderedRelationships = useMemo(() => boundedRelationships(displayRelationships, new Set(visibleEntities.map(item => item.id)), pathEdgeIds), [visibleEntities, displayRelationships, pathEdgeIds])
-  const relationshipSignature = useMemo(() => renderedRelationships.edges.map(edge => `${edge.id}:${edge.source_id}:${edge.target_id}:${edge.label || edge.kind}`).join('|'), [renderedRelationships.edges])
+  const viewportKey = JSON.stringify([projectId, investigationId, deferredQuery, kind, focusId, focusDepth, neighborhoodOnly, componentOnly, analysisDepth, neighborhoodOnly || componentOnly ? selectedIds : []])
+  const visibleEntities = useMemo(() => stableNodeWindow(filteredEntities, renderWindowRef.current.key === viewportKey ? renderWindowRef.current.nodes : [], selectedId), [filteredEntities, selectedId, viewportKey])
+  const renderedRelationships = useMemo(() => boundedRelationships(displayRelationships, new Set(visibleEntities.map(item => item.id)), pathEdgeIds, MAX_RENDER_EDGES,
+    renderWindowRef.current.key === viewportKey ? renderWindowRef.current.edges : []), [visibleEntities, displayRelationships, pathEdgeIds, viewportKey])
+  const signatures = useMemo(() => graphRenderSignatures(visibleEntities, renderedRelationships.edges), [visibleEntities, renderedRelationships.edges])
+  const renderSignature = signatures.nodes, relationshipSignature = signatures.edges
+  useEffect(() => { renderWindowRef.current = { key: viewportKey, nodes: visibleEntities.map(item => item.id), edges: renderedRelationships.edges.map(item => item.id) } }, [viewportKey, visibleEntities, renderedRelationships.edges])
   const visibleEntitiesRef = useRef(visibleEntities)
   const displayRelationshipsRef = useRef(renderedRelationships.edges)
   visibleEntitiesRef.current = visibleEntities
   displayRelationshipsRef.current = renderedRelationships.edges
+  const renderStateRef = useRef({ renderSignature, relationshipSignature, viewportKey })
+  renderStateRef.current = { renderSignature, relationshipSignature, viewportKey }
   const hasGraph = Boolean(graphView)
+  const rendererKey = JSON.stringify([projectId, investigationId, hasGraph, graphOrientation, layoutMode, edgeCurve, showArrows, showEdgeLabels, labelPolicy, graphFont])
 
   useEffect(() => {
     const currentGraph = graphViewRef.current
     if (!hostRef.current || !currentGraph) return
     const initStartedAt = performance.now()
-    const visibleEntities = visibleEntitiesRef.current
-    const displayRelationships = displayRelationshipsRef.current
+    let visibleEntities = visibleEntitiesRef.current
+    let displayRelationships = displayRelationshipsRef.current
+    let applied = renderStateRef.current
     const previous = canvasSnapshotRef.current
-    const graphKey = `${projectId}:${investigationId}:${renderSignature}`
+    let graphKey = `${projectId}:${investigationId}:${applied.renderSignature}`
     const layoutKey = `${layoutMode}:${graphOrientation}`
     const sameInvestigation = Boolean(previous?.graphKey.startsWith(`${projectId}:${investigationId}:`))
     const sameLayout = sameInvestigation && previous?.layoutKey === layoutKey
@@ -473,13 +474,13 @@ function ProjectNetworkGraph() {
     const hasSavedPositions = visibleEntities.some(entity => validPosition(savedPositions?.[entity.id]))
     let settled = Boolean(sameLayout && previous?.settled || hasSavedPositions)
     const existingBottom = retained.reduce((bottom, entity) => Math.max(bottom, (oldPositions[entity.id] || savedPositions?.[entity.id])?.y || 0), 0)
-    const elements: cytoscape.ElementDefinition[] = [
-      ...visibleEntities.map(entity => ({ data: { id: entity.id, label: entity.label.slice(0, 300).replace(/\s+/g, ' '), kind: entity.kind, color: color(entity.kind), source: entity.source },
+    let elements: cytoscape.ElementDefinition[] = [
+      ...visibleEntities.map(entity => ({ data: { ...nodeRenderData(entity), color: color(entity.kind) },
         position: validPosition(oldPositions[entity.id]) ? oldPositions[entity.id] : validPosition(savedPositions?.[entity.id]) ? savedPositions![entity.id]
           : { x: preview[entity.id].x, y: preview[entity.id].y + (retained.length ? existingBottom + 120 : 0) } })),
-      ...displayRelationships.map(edge => ({ data: { id: edge.id, source: edge.source_id, target: edge.target_id, label: (edge.label || edge.kind).slice(0, 200), kind: edge.kind } })),
+      ...displayRelationships.map(edge => ({ data: edgeRenderData(edge) })),
     ]
-    const large = visibleEntities.length > 150 || displayRelationships.length > 500
+    let large = visibleEntities.length > 150 || displayRelationships.length > 500
     const coreStartedAt = performance.now()
     const cy = cytoscape({ container: hostRef.current, elements: [], pixelRatio: large ? 1 : 'auto', hideEdgesOnViewport: large, boxSelectionEnabled: lassoModeRef.current, selectionType: 'additive', style: [
       { selector: 'node', style: { 'background-color': 'data(color)', label: labelPolicy === 'all' ? 'data(label)' : '', color: '#cdd6f4', 'font-size': '10px', 'font-family': graphFont, 'text-wrap': 'ellipsis', 'text-max-width': '120px', 'text-valign': 'bottom', 'text-halign': 'center', 'text-margin-y': '6px', 'text-margin-x': 0, 'text-background-color': '#11111b', 'text-background-opacity': 0.86, 'text-background-padding': '3px', 'text-border-width': 1, 'text-border-color': '#313244', width: 20, height: 20, 'border-width': 1.5, 'border-color': '#313244' } as unknown as cytoscape.Css.Node },
@@ -646,7 +647,8 @@ function ProjectNetworkGraph() {
     host.dataset.nodeCount = '0'
     host.dataset.edgeCount = '0'
     host.dataset.layoutState = settled ? 'retained' : 'preview'
-    let cancelWorker: (() => void) | undefined, applyingLayout = false, disposed = false, hydrated = false, paintFrame = 0
+    let cancelWorker: (() => void) | undefined, applyingLayout = false, disposed = false, hydrated = false, paintFrame = 0, fitAfterPaint = false
+    const cachedPositions = new Map(Object.entries(oldPositions))
     let refinementRequested = !settled
     const keepCurrentLayout = () => {
       cancelWorker?.(); cancelWorker = undefined; settled = true; refinementRequested = false
@@ -707,9 +709,70 @@ function ProjectNetworkGraph() {
         host.dataset.graphReady = 'true'
         setPaintProgress(null)
         setPaintRevision(value => value + 1)
+        if (fitAfterPaint && cy.nodes().length) {
+          applyingLayout = true
+          cy.fit(undefined, 40)
+          if (cy.zoom() > 1.6) cy.zoom({ level: 1.6, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } })
+          applyingLayout = false
+        }
+        fitAfterPaint = false
         scheduleLabels()
         if (refinementRequested && visibleEntities.length) refineLayout()
       }
+    }
+    syncGraphRef.current = () => {
+      const next = renderStateRef.current
+      if (disposed || next.renderSignature === applied.renderSignature && next.relationshipSignature === applied.relationshipSignature && next.viewportKey === applied.viewportKey) return
+      fitAfterPaint = next.viewportKey !== applied.viewportKey || cy.nodes().length === 0
+      // Stale workers must never move a refreshed graph. A settled live graph
+      // keeps its layout; filters may fit the subset, and Auto layout is explicit.
+      cancelWorker?.(); cancelWorker = undefined
+      if (hydrated) { settled = true; refinementRequested = false; host.dataset.layoutState = 'kept'; setLayoutStatus('ready') }
+      cancelAnimationFrame(paintFrame)
+      cy.nodes().forEach(node => { cachedPositions.delete(node.id()); cachedPositions.set(node.id(), { ...node.position() }) })
+      while (cachedPositions.size > MAX_RENDER_NODES * 4) cachedPositions.delete(cachedPositions.keys().next().value!)
+      visibleEntities = visibleEntitiesRef.current
+      displayRelationships = displayRelationshipsRef.current
+      const nodeIds = new Set(visibleEntities.map(node => node.id)), edgeIds = new Set(displayRelationships.map(edge => edge.id))
+      const additions: cytoscape.ElementDefinition[] = []
+      const missing = visibleEntities.filter(node => !cy.$id(node.id).length)
+      const positions = previewPositions(missing, layoutMode, graphOrientation)
+      const bottom = cy.nodes().reduce((value, node) => Math.max(value, node.position('y')), 0)
+      const saved = graphViewRef.current?.investigation.preferences?.positions as Record<string, { x: number; y: number }> | undefined
+      const patchData = (element: cytoscape.CollectionReturnValue, values: Record<string, unknown>) => {
+        for (const [field, value] of Object.entries(values)) if (element.data(field) !== value) element.data(field, value)
+      }
+      cy.batch(() => {
+        cy.edges().filter(edge => !edgeIds.has(edge.id())).remove()
+        cy.nodes().filter(node => !nodeIds.has(node.id())).remove()
+        for (const entity of visibleEntities) {
+          const node = cy.$id(entity.id), data = { ...nodeRenderData(entity), color: color(entity.kind) }
+          if (node.length) patchData(node, data)
+          else {
+            const cached = cachedPositions.get(entity.id)
+            const position = validPosition(cached) ? cached : validPosition(saved?.[entity.id]) ? saved![entity.id]
+              : { x: positions[entity.id].x, y: positions[entity.id].y + (cy.nodes().length ? bottom + 120 : 0) }
+            additions.push({ data, position })
+          }
+        }
+        for (const relation of displayRelationships) {
+          const edge = cy.$id(relation.id), data = edgeRenderData(relation)
+          if (edge.length && (edge.data('source') !== data.source || edge.data('target') !== data.target)) edge.remove()
+          if (cy.$id(relation.id).length) patchData(edge, data)
+          else additions.push({ data })
+        }
+      })
+      const nextLarge = visibleEntities.length > 150 || displayRelationships.length > 500
+      if (nextLarge !== large) {
+        large = nextLarge
+        cy.style().selector('edge').style({ 'curve-style': large ? (showArrows ? 'straight' : 'haystack') : edgeCurve }).selector('edge:loop').style({ 'curve-style': 'bezier' }).update()
+      }
+      elements = additions; elementOffset = 0; hydrated = false
+      applied = next
+      graphKey = `${projectId}:${investigationId}:${next.renderSignature}`
+      host.dataset.graphReady = 'false'
+      setPaintProgress(additions.length > 35 ? { done: 0, total: additions.length } : null)
+      paintFrame = requestAnimationFrame(drawBatch)
     }
     paintFrame = requestAnimationFrame(drawBatch)
     host.dataset.graphInitMs = (performance.now() - initStartedAt).toFixed(1)
@@ -728,11 +791,14 @@ function ProjectNetworkGraph() {
       cy.destroy()
       delete host.dataset.graphReady
       cyRef.current = null
+      syncGraphRef.current = null
       requestLayoutRef.current = null
       cancelLayoutRef.current = null
     }
 
-  }, [projectId, investigationId, hasGraph, renderSignature, relationshipSignature, graphOrientation, layoutMode, edgeCurve, showArrows, showEdgeLabels, labelPolicy, graphFont, queryClient])
+  }, [projectId, investigationId, hasGraph, graphOrientation, layoutMode, edgeCurve, showArrows, showEdgeLabels, labelPolicy, graphFont, queryClient])
+
+  useEffect(() => { syncGraphRef.current?.() }, [renderSignature, relationshipSignature, viewportKey])
 
   useEffect(() => {
     const cy = cyRef.current
@@ -756,7 +822,7 @@ function ProjectNetworkGraph() {
     graph.style().selector('node').style({ color: color('text'), 'font-family': uiFonts[appPreferences.appearance.uiFont], 'border-color': color('border'), 'text-background-color': color('bg'), 'text-border-color': color('border') })
       .selector('edge').style({ color: color('text'), 'line-color': color('subtle'), 'target-arrow-color': color('muted') })
       .selector('edge.hovered').style({ 'line-color': color('accent'), 'target-arrow-color': color('accent'), 'text-background-color': color('bg') }).update()
-  }, [appPreferences, renderSignature, relationshipSignature])
+  }, [appPreferences, rendererKey, queryClient])
 
   function selectNetwork(id: string) {
     setInvestigationId(id); setSelectedId(''); setSelectedIds([]); setFocusId('')

@@ -1,0 +1,55 @@
+.route-content > .page.collaborator-page { height: var(--awe-vh, 100dvh); max-height: var(--awe-vh, 100dvh); min-height: 0; overflow: hidden; }
+.collaborator-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding-bottom: 12px; flex-shrink: 0; }
+.collaborator-toolbar h1 { font-size: 21px; margin: 0; }
+.collaborator-toolbar > div { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.collaborator-toolbar .muted { font-size: 12px; }
+.collaborator-notice { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; font-size: 12px; }
+.route-content > .collaborator-page > .collaborator-workbench { display: grid; grid-template-columns: 155px minmax(260px, 1.1fr) minmax(290px, 1fr); gap: 12px; flex: 1 1 0; min-height: 0; overflow: hidden; }
+.collaborator-categories { display: flex; flex-direction: column; gap: 3px; min-height: 0; }
+.collaborator-categories button { display: flex; align-items: center; gap: 8px; text-align: left; color: inherit; background: transparent; border: 1px solid transparent; padding: 8px; font-size: 12px; }
+.collaborator-categories button small { margin-left: auto; opacity: .65; }
+.collaborator-categories hr { width: 100%; border: 0; border-top: 1px solid var(--awe-border); }
+.collaborator-categories button.selected, .collaborator-card.selected, .collaborator-results tr.selected { background: var(--awe-panel-alt, #23344a); border-color: var(--awe-border); }
+.collaborator-results, .collaborator-detail { border: 1px solid var(--awe-border); border-radius: 6px; min-width: 0; min-height: 0; }
+.collaborator-results { display: flex; flex-direction: column; overflow: hidden; }
+.collaborator-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-bottom: 1px solid var(--awe-border); }
+.collaborator-filters input { width: 100%; min-width: 80px; }
+.collaborator-filters select, .collaborator-filters button { flex: 1; min-width: 0; padding: 5px; font-size: 11px; }
+.collaborator-table-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.collaborator-results table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.collaborator-results th { position: sticky; top: 0; background: var(--awe-panel, #182232); text-align: left; z-index: 1; }
+.collaborator-results th, .collaborator-results td { padding: 8px; border-bottom: 1px solid var(--awe-border); vertical-align: top; }
+.collaborator-row { display: flex; flex-direction: column; gap: 6px; width: 100%; color: inherit; background: transparent; border: 0; padding: 0; text-align: left; white-space: normal; }
+.collaborator-row code, .collaborator-row small { font-size: 11px; opacity: .75; overflow-wrap: anywhere; }
+.collaborator-row b { overflow-wrap: anywhere; }
+.collaborator-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px; border-top: 1px solid var(--awe-border); font-size: 11px; }
+.collaborator-pagination span:first-child { margin-right: auto; }
+.collaborator-pagination button { padding: 3px 10px; }
+.collaborator-detail { padding: 16px; overflow: auto; overscroll-behavior: contain; font-size: 12px; }
+.collaborator-detail header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.collaborator-detail h2, .collaborator-list-heading h2 { font-size: 17px; margin: 0; overflow-wrap: anywhere; }
+.collaborator-detail h3 { font-size: 13px; margin-top: 20px; }
+.collaborator-detail p { line-height: 1.6; }
+.collaborator-detail dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 9px; }
+.collaborator-detail dd { margin: 0; overflow-wrap: anywhere; }
+.collaborator-detail dt { opacity: .7; }
+.collaborator-detail pre, .collaborator-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--awe-panel, #0c1420); padding: 10px; font-size: 11px; border-radius: 4px; }
+.collaborator-source { display: flex; flex-direction: column; gap: 10px; }
+.collaborator-source code { overflow-wrap: anywhere; }
+.collaborator-form { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+.collaborator-form label { display: flex; flex-direction: column; gap: 6px; }
+.collaborator-form textarea { resize: vertical; width: 100%; min-height: 90px; max-height: 450px; }
+.collaborator-form input, .collaborator-form select { min-width: 0; width: 100%; }
+.collaborator-form label.collaborator-checkbox { flex-direction: row; align-items: center; }
+.collaborator-checkbox input { width: 16px; height: 16px; flex: none; }
+.collaborator-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.collaborator-card { display: flex; flex-direction: column; gap: 7px; width: calc(100% - 16px); margin: 8px; padding: 12px; text-align: left; white-space: normal; color: inherit; background: transparent; border: 1px solid var(--awe-border); }
+.collaborator-card code { overflow-wrap: anywhere; }
+.collaborator-list-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px; }
+.collaborator-dialog { width: min(660px, calc(100vw - 32px)); max-height: calc(var(--awe-vh, 100dvh) - 32px); padding: 0; border: 1px solid var(--awe-border); border-radius: 7px; background: var(--awe-panel); color: var(--awe-text); }
+.collaborator-dialog::backdrop { background: #0009; }
+.collaborator-dialog > header { display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid var(--awe-border); }
+.collaborator-dialog h2 { margin: 0; font-size: 17px; }
+.collaborator-dialog-body { overflow: auto; padding: 16px; max-height: calc(var(--awe-vh, 100dvh) - 135px); font-size: 12px; }
+@media (max-width: 1150px) { .route-content > .collaborator-page > .collaborator-workbench { grid-template-columns: 125px minmax(210px, 1fr) minmax(250px, 1fr); gap: 8px; } }
+@media (max-width: 850px) { .route-content > .collaborator-page > .collaborator-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(130px, 1fr) minmax(140px, 1fr); } .collaborator-categories { flex-direction: row; flex-wrap: wrap; gap: 2px; } .collaborator-categories button { padding: 4px; font-size: 11px; } .collaborator-categories hr { display: none; } .collaborator-toolbar .muted { display: none; } }

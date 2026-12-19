@@ -39,7 +39,7 @@ test('coverage distinguishes tested profiles, adapters, and gaps and links into 
   await page.screenshot({ path: '/tmp/awe-coverage-mobile.png', fullPage: true })
 })
 
-test('native graph validation executes in Docker with redacted evidence and honest negative/error outcomes', async ({ page }) => {
+test('native graph validation executes in Docker with inspectable parameters and honest negative/error outcomes', async ({ page }) => {
   test.setTimeout(90000)
   const { headers } = await login(page)
   const labName = `awe_validation_e2e_${Date.now()}`
@@ -89,8 +89,8 @@ server.serve_forever()`
     expect(job.operation_id).toBeTruthy()
     const runId = job.operation_id!
     const run = await (await page.request.get(`/api/v1/projects/${p}/runs/${runId}`)).json()
-    expect(run.parameters.request_context).toBe('[redacted]')
-    expect(run.parameters.url).toBe('[redacted]')
+    expect(run.parameters.request_context).toBe(secret)
+    expect(run.parameters.url).toBe(target)
     const graph = await (await page.request.get(`/api/v1/projects/${p}/investigations/${investigation.id}/graph`)).json()
     const findings = graph.entities.filter((item: { kind: string }) => item.kind === 'vuln')
     expect(findings).toHaveLength(2)

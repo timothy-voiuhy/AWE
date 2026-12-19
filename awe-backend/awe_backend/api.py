@@ -98,3 +98,5 @@ from .routes import browser_agent
 router.include_router(browser_agent.router)
 from .routes import sse
 router.include_router(sse.router)
+from .routes import collaborator
+router.include_router(collaborator.router)

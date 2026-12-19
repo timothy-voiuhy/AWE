@@ -94,17 +94,11 @@ class CrawlEngine:
     async def db(self, method, *args, **kwargs):
         return await asyncio.to_thread(getattr(self.store, method), *args, **kwargs)
 
-    def redact(self, message):
-        text = str(message)
-        for persona in self.options.personas:
-            values = [persona.password, persona.totp_secret, *persona.headers.values(), *persona.params.values()]
-            values += [step.value for step in persona.steps if step.action == 'fill']
-            for value in values:
-                if value and len(value) > 2: text = text.replace(value, '[redacted]')
-        return re.sub(r'(https?://[^\s?]+)\?[^\s]+', r'\1?[redacted]', text)[:2000]
+    def diagnostic_message(self, message):
+        return str(message)[:2000]
 
     async def event(self, message, level='info'):
-        await self.db('event', self.identifier, self.redact(message), level)
+        await self.db('event', self.identifier, self.diagnostic_message(message), level)
 
     async def edge(self, source, target, kind, reason='', data=None):
         await self.db('edge', self.identifier, source, target, kind, reason, data)
@@ -385,7 +379,7 @@ class CrawlEngine:
                 await self.db('complete', task, 'uncertain' if task.get('unsafe') else 'queued')
             except Exception as error:
                 retry = not task.get('unsafe') and task['attempts'] <= self.options.max_retries and isinstance(error, (OSError, httpx.TransportError, AuthenticationLost))
-                await self.db('complete', task, 'queued' if retry else 'failed', self.redact(error), min(30, 2 ** task['attempts']) if retry else 0)
+                await self.db('complete', task, 'queued' if retry else 'failed', self.diagnostic_message(error), min(30, 2 ** task['attempts']) if retry else 0)
                 await self.event(f'{task.get("kind", "page")} task {task["id"]}: {type(error).__name__}: {error}', 'warning')
             finally: self.active -= 1
 

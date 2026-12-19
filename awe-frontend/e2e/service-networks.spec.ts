@@ -92,6 +92,66 @@ async function completeEntryPoint(page: Page, name: string) {
   return new URL(page.url()).searchParams.get('investigation')!
 }
 
+test('live service graph keeps its canvas, viewport and selection across refreshed and growing evidence', async ({ page }) => {
+  test.setTimeout(90000)
+  const project = await setup(page)
+  await seedCaptures(project, [{ url: 'https://login.example.test/start' }, { url: 'https://identity-api.example.test/token', referer: 'https://login.example.test/start' }])
+  const network = await api<{ id: string }>(`/projects/${project}/service-networks`, { name: 'Stable service', membership: { entry_points: ['https://login.example.test/start'], auto_discover: true } })
+  let polls = 0
+  await page.route(`**/api/v1/projects/${project}/investigations/${network.id}/graph*`, async route => {
+    const url = new URL(route.request().url())
+    const response = await route.fetch({ url: apiUrl + url.pathname + url.search })
+    if (!response.ok()) return route.fulfill({ response })
+    const graph = await response.json()
+    polls++
+    // Activity can reorder observations and change metadata without changing
+    // the drawing. Exercise that independently of real topology changes below.
+    graph.entities = graph.entities.map((entity: { data: object }) => ({ ...entity, data: { ...entity.data, refreshed_at: polls } }))
+    if (polls % 2 === 0) { graph.entities.reverse(); graph.relationships.reverse() }
+    return route.fulfill({ json: graph })
+  })
+  await page.clock.install()
+  await page.goto(`/projects/${project}/network?investigation=${network.id}`)
+  await ready(page)
+  const host = page.locator('.cytoscape-host')
+  const pinned = (await entities(page)).find(node => node.label === 'https://login.example.test/start')!.id
+  await pickNode(page, pinned)
+  const snapshot = await host.evaluate(element => {
+    const cy = (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy
+    Object.assign(window, { serviceRefreshCore: cy })
+    cy.viewport({ zoom: .87, pan: { x: 54, y: 69 } })
+    return { positions: Object.fromEntries(cy.nodes().map(node => [node.id(), { ...node.position() }])), zoom: cy.zoom(), pan: { ...cy.pan() } }
+  })
+  const stable = async () => {
+    await expect(host).toHaveAttribute('data-graph-ready', 'true')
+    const state = await host.evaluate(element => {
+      const cy = (element as unknown as { _cyreg: { cy: Core } })._cyreg.cy
+      return { same: cy === (window as unknown as { serviceRefreshCore: Core }).serviceRefreshCore,
+        positions: Object.fromEntries(cy.nodes().map(node => [node.id(), { ...node.position() }])), zoom: cy.zoom(), pan: { ...cy.pan() }, selected: cy.nodes(':selected').map(node => node.id()) }
+    })
+    expect(state.same).toBe(true)
+    expect(state.zoom).toBe(snapshot.zoom); expect(state.pan).toEqual(snapshot.pan)
+    expect(state.selected).toContain(pinned)
+    for (const [id, position] of Object.entries(snapshot.positions)) expect(state.positions[id]).toEqual(position)
+  }
+  const refresh = async () => {
+    const before = polls
+    await page.clock.runFor(5500)
+    await expect.poll(() => polls).toBeGreaterThan(before)
+    await stable()
+  }
+  await refresh(); await refresh(); await refresh()
+  await seedCaptures(project, [{ url: 'https://new-api.example.test/live', referer: 'https://login.example.test/start' }])
+  const updated = await api<{ entities: Array<{ id: string; value: string }> }>(`/projects/${project}/investigations/${network.id}/graph`)
+  const added = updated.entities.find(node => node.value === 'https://new-api.example.test/live')!.id
+  await refresh()
+  await expect.poll(() => entities(page).then(rows => rows.some(row => row.id === added))).toBe(true)
+  const row = await api<{ revision: number }>(`/projects/${project}/service-networks/${network.id}`)
+  await api(`/projects/${project}/service-networks/${network.id}`, { name: 'Renamed service', expected_revision: row.revision }, 'PUT')
+  await refresh()
+  await expect.poll(() => entities(page).then(rows => rows.some(row => row.label === 'Renamed service'))).toBe(true)
+})
+
 for (const surface of ['results', 'history', 'sitemap']) test(`${surface}: marking an entry point builds its network from saved relationships`, async ({ page }) => {
   test.setTimeout(90000)
   const project = await setup(page)

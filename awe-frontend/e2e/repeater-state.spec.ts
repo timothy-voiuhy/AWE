@@ -56,7 +56,7 @@ test('unfinished structured headers remain attached to the right request when sw
  await expect(tabs(page).nth(0)).toHaveClass(/selected/)
  await expect(requestPane(page).locator('header').getByRole('button', { name: 'Structured', exact: true })).toHaveClass(/selected/)
  await expect(page.getByRole('region', { name: 'Request headers JSON viewer', exact: true })).toContainText('{unfinished')
- await expect(page.getByRole('alert')).toContainText('Headers must be valid JSON')
+ await expect(page.getByRole('alert').filter({ hasText: 'Headers must be valid JSON' })).toBeVisible()
 })
 
 test('a response arriving after leaving Repeater stays with its original project and request', async ({ page }) => {
@@ -107,5 +107,6 @@ test('sending selected text to global Decoder and Comparer preserves project nav
  await expect(page.getByLabel('Decoder input', { exact: true })).toHaveValue(selected)
  await page.getByRole('link', { name: 'Projects', exact: true }).click()
  await page.getByRole('link', { name: 'Decoder', exact: true }).click()
- await expect(workspace).toHaveCount(0); await expect(page.getByLabel('Decoder input', { exact: true })).toHaveValue(selected)
+ await expect(workspace.getByRole('link', { name: 'Repeater', exact: true })).toHaveAttribute('href', '/projects/beta/repeater')
+ await expect(page.getByLabel('Decoder input', { exact: true })).toHaveValue(selected)
 })

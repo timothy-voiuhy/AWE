@@ -98,7 +98,7 @@ without opening a project. The console provides:
 - **Logs**: searchable runtime events with level filtering, pause/follow controls,
   and copy/download of the visible entries. INFO includes HTTP activity. The
   service retains up to 2,000 entries; the view retains the latest 1,000 loaded
-  entries. URL credentials, queries, and fragments are redacted in console logs.
+  entries. Console logs retain original URL credentials, queries, and fragments.
   These are runtime logs, not a persistent archive.
 
 **Pause traffic** disconnects active HTTP/WebSocket streams and rejects new

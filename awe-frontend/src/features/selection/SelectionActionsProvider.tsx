@@ -80,6 +80,7 @@ export function SelectionActionsProvider({ children }: { children: ReactNode }) 
     const url = browserUrl(first), prefix = `/projects/${project}`, originRoute = routeRef.current
     if (id === 'service-network') { setServiceSelection(context); return }
     if (id === 'service-entry-point') { setServiceEntrySelection(context); return }
+    if (id === 'collaborator-reference') { navigate(`${prefix}/collaborator`, { state: { collaboratorSource: { endpoint: url || '', capture_id: first.trafficId || '' } } }); return }
     if (id === 'copy') { await navigator.clipboard.writeText(items.flatMap(item => item.urls.length ? item.urls : [item.value]).join('\n')); return }
     if (id === 'open-web') { if (url) window.open(url, '_blank', 'noopener,noreferrer'); return }
     if (id === 'open-awe') {
@@ -133,7 +134,7 @@ export function SelectionActionsProvider({ children }: { children: ReactNode }) 
   const visible = menu ? registered.filter(action => actionAvailability(action, menu.context) !== false) : []
   const shown = visible.filter(action => toolView ? action.tool && String(typeof action.label === 'function' ? action.label(menu!.context) : action.label).toLowerCase().includes(search.toLowerCase()) : !action.tool || action.featured)
   let previousGroup = ''
-  return <ActionsContext.Provider value={{ open, reconcile, dismiss, markServiceEntryPoint: setServiceEntrySelection }}>{children}
+  return <ActionsContext.Provider value={{ open, reconcile, dismiss, markServiceEntryPoint: setServiceEntrySelection, linkCollaboratorReference: context => { void command('collaborator-reference', context) } }}>{children}
     {notice && <div className={`selection-notice ${notice.error ? 'error' : 'success'}`} role={notice.error ? 'alert' : 'status'}>{notice.message}<button type="button" aria-label="Dismiss action notification" onClick={() => setNotice(null)}>×</button></div>}
     {menu && <ContextMenu x={menu.x} y={menu.y} anchor={menu.anchor} label={menu.context.surface === 'results' ? 'Result actions' : `${menu.context.surface === 'history' ? 'History' : menu.context.surface === 'sitemap' ? 'Sitemap' : menu.context.surface.charAt(0).toUpperCase() + menu.context.surface.slice(1)} actions`} onClose={close}>
       {toolView && <><button role="menuitem" type="button" onClick={() => { setToolView(false); setSearch('') }}>← All actions</button><input className="selection-tool-search" aria-label="Search tool actions" placeholder="Search tools…" value={search} onChange={event => setSearch(event.target.value)} /></>}

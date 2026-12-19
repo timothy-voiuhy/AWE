@@ -266,12 +266,12 @@ class BackupService:
                         from egress.policy import portable
                         values = json.loads(file.read_text())
                         target.write_text(json.dumps(portable(values)))
-                    elif file.name == '.awe-static-analysis.sqlite3':
-                        # SQLite's backup API gives a consistent snapshot while passive analysis runs.
+                    elif file.name in {'.awe-static-analysis.sqlite3', '.awe-collaborator.sqlite3'}:
+                        # Snapshot project SQLite data consistently during background writes/imports.
                         import sqlite3
                         with sqlite3.connect(file) as source_db, sqlite3.connect(target) as target_db:
                             source_db.backup(target_db)
-                    elif file.name.startswith('.awe-static-analysis.sqlite3-'):
+                    elif file.name.startswith(('.awe-static-analysis.sqlite3-', '.awe-collaborator.sqlite3-')):
                         continue
                     else:
                         shutil.copyfile(file, target)
@@ -475,6 +475,9 @@ class BackupService:
                 from .static_analysis.store import AnalysisStore, FILENAME as analysis_filename
                 if (source / analysis_filename).is_file():
                     AnalysisStore(source).restore_references(reference_ids)
+                from .collaborator import CollaboratorStore, FILENAME as collaborator_filename
+                if (source / collaborator_filename).is_file():
+                    CollaboratorStore(source).restore_references(reference_ids)
                 for file in source.rglob('*.json'):
                     try:
                         data = remap_references(remap(json.loads(file.read_text()), old_id, new_id, paths), reference_ids)

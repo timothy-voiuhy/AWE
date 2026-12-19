@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import { api, type DockerTool, type ToolParamSpec } from '../../api/client'
 import { ExecutionPreflight } from '../operations/ExecutionPreflight'
 import { selectionTargets, type SelectionContext } from './model'
+import { ToolRunProgress } from './ToolRunProgress'
 export interface ToolSelection { tool: DockerTool; transformId: string; label: string; kinds: string[]; context: SelectionContext }
 // Target routing is owned by the selection snapshot, never an editable stale single-target field.
 const routingFields = new Set(['url', 'endpoint', 'domain', 'host', 'targets', 'input_file'])
@@ -21,18 +21,39 @@ export function ToolActionDialog({ selection, onClose }: { selection: ToolSelect
   const manifests = useQuery({ queryKey: ['projects', context.projectId, 'transforms'], queryFn: () => api.listGraphTransforms(context.projectId) })
   const manifest = (Array.isArray(manifests.data) ? manifests.data : []).find(item => item.id === transformId)
   const run = useMutation({ mutationFn: () => api.startSelectionTransform(context.projectId, { ...payload, parameters: { ...Object.fromEntries(specs.filter(spec => !routingFields.has(spec.key)).map(spec => [spec.key, spec.default])), ...params }, approved }), onSuccess: () => { void qc.invalidateQueries({ queryKey: ['projects', context.projectId, 'transform-jobs'] }); void qc.invalidateQueries({ queryKey: ['projects', context.projectId, 'investigations'] }) } })
-  const job = useQuery({ queryKey: ['selection-job', context.projectId, run.data?.id], queryFn: () => api.getGraphTransform(context.projectId, run.data!.id), enabled: !!run.data?.id, refetchInterval: query => query.state.data && ['completed', 'failed', 'cancelled'].includes(query.state.data.status) ? false : 1000 })
+  const job = useQuery({ queryKey: ['selection-job', context.projectId, run.data?.id], queryFn: () => api.getGraphTransform(context.projectId, run.data!.id), enabled: !!run.data?.id, retry: false, refetchInterval: query => query.state.data && ['completed', 'failed', 'cancelled'].includes(query.state.data.status) ? false : 1000 })
   const cancel = useMutation({ mutationFn: () => api.cancelGraphTransform(context.projectId, run.data!.id), onSuccess: () => void job.refetch() })
   useEffect(() => { dialog.current?.showModal() }, [])
   const specs = (manifest?.parameters as unknown as ToolParamSpec[] | undefined) || tool.param_specs
-  const finished = !!job.data && ['completed', 'failed', 'cancelled'].includes(job.data.status)
+  const configurable = specs.filter(spec => !routingFields.has(spec.key))
+  const fieldGroups = [
+    { kind: 'values', label: 'Tool settings', fields: configurable.filter(spec => spec.type !== 'check' && (spec.type === 'combo' || !spec.multiline)) },
+    { kind: 'multiline', label: 'Multiline settings', fields: configurable.filter(spec => spec.type !== 'check' && spec.type !== 'combo' && spec.multiline) },
+    { kind: 'checks', label: 'Optional settings', fields: configurable.filter(spec => spec.type === 'check') },
+  ]
+  function field(spec: ToolParamSpec) {
+    const name = spec.label || spec.key
+    const change = (value: unknown) => setParams(old => ({ ...old, [spec.key]: value }))
+    if (spec.type === 'check') return <label key={spec.key}>
+      <input type="checkbox" aria-label={name} checked={Boolean(params[spec.key] ?? spec.default)} onChange={event => change(event.target.checked)} />
+      <span className="selection-tool-field-label">{name}</span>
+    </label>
+    return <label key={spec.key}>
+      <span className="selection-tool-field-label">{name}</span>
+      {spec.type === 'combo'
+        ? <select aria-label={name} value={String(params[spec.key] ?? spec.default ?? '')} onChange={event => change(event.target.value)}>{spec.options?.map(option => <option key={option}>{option}</option>)}</select>
+        : spec.multiline
+          ? <textarea aria-label={name} value={String(params[spec.key] ?? spec.default ?? '')} onChange={event => change(event.target.value)} />
+          : <input aria-label={name} type={spec.type === 'secret' || spec.sensitive ? 'password' : 'text'} autoComplete="off" value={String(params[spec.key] ?? spec.default ?? '')} onChange={event => change(event.target.value)} />}
+    </label>
+  }
   return <dialog ref={dialog} className="selection-tool-dialog" aria-labelledby="selection-tool-title" onCancel={event => { if (run.isPending) event.preventDefault(); else onClose() }} onClose={onClose}>
-    <header><h2 id="selection-tool-title">{label.replace(/…$/, '')}</h2><button type="button" aria-label="Close tool configuration" disabled={run.isPending} onClick={onClose}>×</button></header>
-    <p>{context.items.length} selected items · {targets.length} unique targets</p>
+    <header><h2 id="selection-tool-title">{label.replace(/…$/, '')}</h2><button type="button" aria-label={run.data ? 'Close run progress' : 'Close tool configuration'} disabled={run.isPending} onClick={onClose}>×</button></header>
+    {!run.data && <p>{context.items.length} selected {context.items.length === 1 ? 'item' : 'items'} · {targets.length} unique {targets.length === 1 ? 'target' : 'targets'}</p>}
     <details><summary>Selected targets</summary><pre>{targets.map(target => target.value).join('\n')}</pre></details>
-    {run.data ? <section aria-live="polite"><p>Run {job.data?.status || run.data.status}{job.data?.message ? ` · ${job.data.message}` : ''}</p>{run.data.operation_id && <Link to={`/projects/${context.projectId}/runs/${run.data.operation_id}`} onClick={onClose}>View run</Link>}{!finished && <button type="button" disabled={cancel.isPending} onClick={() => cancel.mutate()}>Cancel run</button>}{(job.error || cancel.error) && <p role="alert" className="error">{(job.error || cancel.error)?.message}</p>}<p>You can close this window while the run continues.</p></section> : <form onSubmit={event => { event.preventDefault(); if (manifest && preflight.data?.ready && (!manifest.requires_approval || approved)) run.mutate() }}>
+    {run.data ? <ToolRunProgress projectId={context.projectId} job={{ ...run.data, ...job.data, operation_id: job.data?.operation_id || run.data.operation_id }} targetCount={targets.length} destination={destinations.data?.find(item => item.id === destination)?.name || (destination ? 'Selected network' : 'Project graph')} refreshing={job.isFetching} cancelling={cancel.isPending} statusError={job.error} cancelError={cancel.error} onRefresh={() => { void job.refetch() }} onCancel={() => cancel.mutate()} onClose={onClose} /> : <form onSubmit={event => { event.preventDefault(); if (manifest && preflight.data?.ready && (!manifest.requires_approval || approved)) run.mutate() }}>
       <label>Destination network<select aria-label="Destination network" value={destination} onChange={event => setDestination(event.target.value)}><option value="">Project graph</option>{destinations.data?.filter(row => row.kind === 'service').map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-      <div className="selection-tool-fields">{specs.filter(spec => !routingFields.has(spec.key)).map(spec => <label key={spec.key}>{spec.type === 'check' ? <><input type="checkbox" checked={Boolean(params[spec.key] ?? spec.default)} onChange={event => setParams(old => ({ ...old, [spec.key]: event.target.checked }))} />{spec.label}</> : <>{spec.label}{spec.type === 'combo' ? <select value={String(params[spec.key] ?? spec.default ?? '')} onChange={event => setParams(old => ({ ...old, [spec.key]: event.target.value }))}>{spec.options?.map(option => <option key={option}>{option}</option>)}</select> : spec.multiline ? <textarea value={String(params[spec.key] ?? spec.default ?? '')} onChange={event => setParams(old => ({ ...old, [spec.key]: event.target.value }))} /> : <input type={spec.type === 'secret' || spec.sensitive ? 'password' : 'text'} autoComplete="off" value={String(params[spec.key] ?? spec.default ?? '')} onChange={event => setParams(old => ({ ...old, [spec.key]: event.target.value }))} />}</>}</label>)}</div>
+      <div className="selection-tool-field-groups">{fieldGroups.filter(group => group.fields.length).map(group => <div className={`selection-tool-fields selection-tool-fields-${group.kind}`} role="group" aria-label={group.label} key={group.kind}>{group.fields.map(field)}</div>)}</div>
       <ExecutionPreflight projectId={context.projectId} report={preflight.data} pending={preflight.isFetching} error={preflight.error} onRecheck={() => { void preflight.refetch() }} />
       {manifests.error && <p role="alert" className="error">{manifests.error.message}<button type="button" onClick={() => void manifests.refetch()}>Retry tool configuration</button></p>}
       {!manifests.isPending && !manifests.error && !manifest && <p role="alert" className="error">This tool action's transform is unavailable.</p>}

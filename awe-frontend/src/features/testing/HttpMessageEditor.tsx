@@ -8,7 +8,8 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { bodyFormats, contentTypeOf, detectBodyFormat, findJwts, formatMessage, replaceFormattedBody, splitMessage, type BodyFormat, type DetectedJwt } from './httpMessage'
 import { messageHighlighting, messageLanguage } from './httpLanguage'
-import { interfaceScale, useAppSettings } from '../settings/preferences'
+import { getSettings, interfaceScale, saveSettings, useAppSettings } from '../settings/preferences'
+import { lineEndingMarkers, messageLineSeparator } from './httpLineEndings'
 import { OptionsMenu } from '../../components/OptionsMenu'
 import type { HttpMessageProps } from './HttpMessageView'
 import { readProjectNavigation } from '../../hooks/projectNavigation'
@@ -77,14 +78,14 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, h
   const displayed = isPretty ? preview.text : value
   const previewChangesBody = isPretty && displayed !== value
   const readOnly = !onChange || previewChangesBody || (autoPretty && busy)
-  const lineSeparator = displayed.includes('\r\n') ? '\r\n' : '\n'
+  const lineSeparator = messageLineSeparator(displayed)
   const tokens = useMemo(() => findJwts(value.slice(0, 2_000_000)), [value])
   const bytes = useMemo(() => new TextEncoder().encode(value).length, [value])
   const initial = useRef(displayed)
 
   useEffect(() => {
     const view = new EditorView({ parent: host.current!, state: EditorState.create({ doc: initial.current, extensions: [
-      config.current.of([]), editorTheme, messageHighlighting, history(), drawSelection(), bracketMatching(),
+      config.current.of([EditorState.lineSeparator.of(messageLineSeparator(initial.current))]), editorTheme, messageHighlighting, history(), drawSelection(), bracketMatching(),
       search({ top: true }), highlightSelectionMatches(), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       ViewPlugin.fromClass(class {
         decorations: DecorationSet
@@ -134,15 +135,23 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, h
       messageLanguage(resolved, bodyOnly), EditorState.tabSize.of(preferences.editor.tabSize), indentUnit.of(' '.repeat(preferences.editor.tabSize)), ...(wrap ? [EditorView.lineWrapping] : []), ...(numbers ? [lineNumbers()] : []),
       EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
       EditorView.contentAttributes.of({ 'aria-label': label, role: 'textbox', 'aria-multiline': 'true', 'aria-readonly': String(readOnly), spellcheck: 'false', tabindex: '0' }),
-      EditorState.lineSeparator.of(lineSeparator),
+      EditorState.lineSeparator.of(lineSeparator), lineEndingMarkers(preferences.editor.lineEndings),
     ]) })
-  }, [resolved, bodyOnly, wrap, numbers, readOnly, label, lineSeparator, preferences.editor.tabSize])
+  }, [resolved, bodyOnly, wrap, numbers, readOnly, label, lineSeparator, preferences.editor.tabSize, preferences.editor.lineEndings])
 
   useEffect(() => {
     const view = editor.current
     if (view && view.state.sliceDoc() !== displayed) {
       replacing.current = true
-      try { view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: displayed }, annotations: Transaction.addToHistory.of(false) }) }
+      try {
+        // Updating a calculated header must not move the cursor out of the
+        // body. Map the selection through just the changed text.
+        const next = view.state.toText(displayed), before = view.state.doc.toString(), after = next.toString()
+        let from = 0, tail = 0
+        while (from < before.length && from < after.length && before[from] === after[from]) from++
+        while (tail < before.length - from && tail < after.length - from && before[before.length - tail - 1] === after[after.length - tail - 1]) tail++
+        view.dispatch({ changes: { from, to: before.length - tail, insert: next.slice(from, next.length - tail) }, annotations: Transaction.addToHistory.of(false) })
+      }
       finally { replacing.current = false }
     }
   }, [displayed])
@@ -192,6 +201,7 @@ export default function HttpMessageEditor({ value, onChange, bodyOnly = false, h
       <div className="http-message-modes"><button type="button" aria-pressed={!showCookies && !isPretty} onClick={() => { setShowCookies(false); setAutoPretty(false); setPretty(false) }}>Raw</button><button type="button" aria-pressed={!showCookies && isPretty} disabled={busy || !body.trim() || resolved === 'text'} onClick={() => { setShowCookies(false); if (!autoPretty) setAutoPretty(true); else void showPretty() }}>{busy ? 'Formatting…' : 'Pretty'}</button>{(!bodyOnly || headersOnly) && <button type="button" aria-pressed={showCookies} onClick={() => setShowCookies(true)}>Cookies {cookieCount}</button>}</div>
       <select aria-label={`${label} body format`} value={format} onChange={event => { setFormat(event.target.value as BodyFormat | 'auto'); setPretty(false); setError('') }}><option value="auto">Auto · {detected.toUpperCase()}</option>{bodyFormats.map(item => <option value={item} key={item}>{item === 'javascript' ? 'JavaScript' : item.toUpperCase()}</option>)}</select>
       <button type="button" aria-pressed={wrap} title="Wrap long lines" onClick={() => setWrap(value => !value)}>Wrap</button>
+      <button type="button" aria-label={`${label} line endings`} aria-pressed={preferences.editor.lineEndings} title={'Show CRLF (\\r\\n) and LF (\\n) markers'} onClick={() => { const settings = getSettings(); void saveSettings({ ...settings, editor: { ...settings.editor, lineEndings: !settings.editor.lineEndings } }).catch(cause => setError((cause as Error).message)) }}>¶</button>
       <button type="button" title="Find in message (Ctrl/Cmd+F)" onClick={() => { setShowCookies(false); requestAnimationFrame(() => { if (editor.current) { editor.current.focus(); openSearchPanel(editor.current) } }) }}>Find</button>
       <button type="button" title="Copy the displayed message" onClick={() => void copy(displayed)}>Copy</button>
       {tokens.length > 0 && <span className="http-message-jwt-actions"><OptionsMenu floating label={`${label} JWT actions`} trigger={<span>JWTs {tokens.length} ▾</span>}>{tokens.filter((jwt, index) => tokens.findIndex(other => other.token === jwt.token) === index).map((jwt, index) => <button type="button" key={index} onClick={() => callbacks.current.analyze(jwt)}>Analyze JWT{tokens.length > 1 ? ` ${index + 1}` : ''} · {String(jwt.header.alg)}</button>)}</OptionsMenu></span>}

@@ -45,7 +45,7 @@ describe('Repeater redirects', () => {
  it('serializes the actual sent request without a duplicate Host header or body changes', () => {
   const text = serializeRepeaterRequest({ ...next, body: '  exact\r\nbody  ' })
   expect(text.match(/^host:/gim)).toHaveLength(1); expect(text).toContain('GET /end HTTP/1.1')
-  expect(text.endsWith('\n\n  exact\r\nbody  ')).toBe(true)
+  expect(text.endsWith('\r\n\r\n  exact\r\nbody  ')).toBe(true)
  })
  it('rejects invalid redirect state, histories, policy and cookie metadata', () => {
   for (const value of [{ ...paused, redirect_status: 'invented' }, { ...paused, history: Array(21).fill({ ...paused, request }) }, { ...paused, redirect_request: { ...next, max_redirects: 21 } }, { ...paused, redirect_request: { ...next, visited_requests: ['invalid'] } }, { ...paused, redirect_request: { ...next, cookies: [{ name: 'invalid' }] } }]) expect(() => validateRepeaterResponse(value)).toThrow()

@@ -124,7 +124,7 @@ class LoginRecorderRuntime:
                             result=await self.view(page)
                         if not future.done():future.set_result(result)
                     except Exception as error:
-                        if not future.done():future.set_exception(ValueError(engine.redact(error)))
+                        if not future.done():future.set_exception(ValueError(engine.diagnostic_message(error)))
         except asyncio.CancelledError:pass
         except Exception as error:
             if not self.ready.done():self.ready.set_exception(ValueError('Login recorder could not start: '+type(error).__name__))

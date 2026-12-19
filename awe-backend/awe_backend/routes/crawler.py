@@ -27,6 +27,7 @@ def checked(service, project_id, identifier=None):
         if identifier: store.get(identifier)
         return store
     except (KeyError, ProjectNotFoundError) as error: raise HTTPException(404, 'Crawl or project not found') from error
+    except InvalidToken as error: raise HTTPException(409, 'Private crawl data uses a different AWE secret key') from error
     except ValueError as error: raise HTTPException(400, str(error)) from error
 
 
@@ -46,7 +47,8 @@ def capabilities(project_id: str, service=Depends(manager)):
 
 @router.get('/runs')
 def runs(project_id: str, service=Depends(manager)):
-    return [run for run in checked(service, project_id).list() if not run.get('login_recorder')]
+    try: return [run for run in checked(service, project_id).list() if not run.get('login_recorder')]
+    except InvalidToken as error: raise HTTPException(409, 'Private crawl data uses a different AWE secret key') from error
 
 
 class RecorderStart(BaseModel):
@@ -133,7 +135,7 @@ def delete(project_id: str, identifier: str, service=Depends(manager)):
 
 
 @router.get('/runs/{identifier}/export')
-def export(project_id: str, identifier: str, format: Literal['json','jsonl','har','urls'] = 'json', include_bodies: bool = False, service=Depends(manager)):
+def export(project_id: str, identifier: str, format: Literal['json','jsonl','har','urls'] = 'json', include_bodies: bool = True, service=Depends(manager)):
     checked(service, project_id, identifier)
     try: content, mime = service.export(project_id, identifier, format, include_bodies)
     except InvalidToken as error: raise HTTPException(409, 'Private crawl data uses a different AWE secret key') from error

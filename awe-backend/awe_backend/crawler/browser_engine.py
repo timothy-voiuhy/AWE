@@ -271,7 +271,7 @@ class BrowserEngine:
                 await self.save(index)
                 await self.engine.event(f'Browser authentication established for persona {index + 1}')
             except Exception as error:
-                raise AuthenticationLost(self.engine.redact('Authentication failed: ' + str(error))) from None
+                raise AuthenticationLost(self.engine.diagnostic_message('Authentication failed: ' + str(error))) from None
             finally:
                 self.login_phase.discard(index)
                 self.pages.pop(page, None)

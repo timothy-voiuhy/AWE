@@ -3,11 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import { request } from '../../api/client'
 import { staticAnalysisApi } from '../static-analysis/staticAnalysisApi'
+import { collaboratorApi } from '../collaborator/collaboratorApi'
 import { NavigationOwner } from './useNavigationState'
 import { activitySeenKey, readActivitySeen, subscribeActivitySeen, writeActivitySeen } from './activitySeenStore'
 import './nav-activity.css'
 
-export type NavActivityKind = 'static-analysis' | 'websockets' | 'sse'
+export type NavActivityKind = 'static-analysis' | 'websockets' | 'sse' | 'collaborator'
 interface ActivitySource {
   key: (project: string) => string[]
   read: (project: string) => Promise<unknown>
@@ -17,6 +18,11 @@ interface ActivitySource {
 const captured = (data: unknown) => Array.isArray(data) && data.length > 0
 const connectionRevision = (data: unknown) => Array.isArray(data) && data[0] && typeof data[0] === 'object' && 'id' in data[0] ? String(data[0].id) : ''
 const sources: Record<NavActivityKind, ActivitySource> = {
+  collaborator: {
+    key: project => ['collaborator', project, 'status'], read: collaboratorApi.status,
+    label: data => data && typeof data === 'object' && 'total' in data && typeof data.total === 'number' && data.total > 0 ? `${data.total} Collaborator interactions available` : '',
+    revision: data => data && typeof data === 'object' && 'activity_revision' in data ? String(data.activity_revision) : '',
+  },
   'static-analysis': {
     key: project => ['static-analysis', project, 'status'], read: staticAnalysisApi.status,
     label: data => {

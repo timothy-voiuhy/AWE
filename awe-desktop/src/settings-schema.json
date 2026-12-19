@@ -14,6 +14,7 @@
     "tabSize": {"type":"choice-number","default":2,"choices":[[2,"2 spaces"],[4,"4 spaces"],[8,"8 spaces"]],"label":"Indentation","description":"Tab width and inserted indentation in HTTP message editors."},
     "wrap": {"type":"boolean","default":true,"label":"Wrap long lines by default","description":"Defaults for message viewers and newly created Decoder and Comparer buffers. Saved buffers retain their own choices."},
     "lineNumbers": {"type":"boolean","default":true,"label":"Show message line numbers","description":"Default for the shared request and response editor."},
+    "lineEndings": {"type":"boolean","default":false,"optional":true,"label":"Show message line endings","description":"Display CRLF and LF markers without changing request or response content."},
     "pretty": {"type":"boolean","default":true,"label":"Pretty-print message bodies by default","description":"Format the body according to its content type. Original bytes and HTTP headers remain available in Raw view."}
   },
   "terminal": {

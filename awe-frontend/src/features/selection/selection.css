@@ -14,16 +14,46 @@ tr[aria-selected=true] {background:rgba(96,165,250,.12)}
 .selection-tool-search {width:100%;margin:3px 0}
 .selection-notice {position:fixed;bottom:1rem;right:1rem;max-width:min(34rem,90vw);z-index:1100;background:#132035;border:1px solid #405571;border-radius:6px;padding:.75rem;box-shadow:0 6px 24px #0006}
 .selection-notice button {margin-left:.8rem}
-.selection-tool-dialog {width:min(900px,calc(var(--awe-vw,100vw) - 24px));max-height:calc(var(--awe-vh,100dvh) - 32px);overflow:auto;color:inherit;background:var(--awe-panel,#121c2d);border:1px solid var(--awe-border,#344155);border-radius:10px;padding:1.25rem}
+.selection-tool-dialog {container:selection-dialog / inline-size;width:min(900px,calc(var(--awe-vw,100vw) - 24px));max-height:calc(var(--awe-vh,100dvh) - 24px);overflow:auto;color:inherit;background:var(--awe-panel,#121c2d);border:1px solid var(--awe-border,#344155);border-radius:6px;padding:12px;font-size:11px}
 .selection-tool-dialog::backdrop {background:#0009}
-.selection-tool-dialog header,.selection-tool-dialog footer {display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.selection-tool-dialog h2 {margin:.2rem 0}
-.selection-tool-dialog pre {max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
-.selection-tool-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:.8rem;margin:1rem 0}
-.selection-tool-fields label {display:flex;flex-direction:column;gap:.35rem;min-width:0}
-.selection-tool-fields label:has(input[type=checkbox]) {flex-direction:row;align-items:center}
-.selection-tool-fields input[type=checkbox],.selection-approval input[type=checkbox] {width:auto;flex:none}
-.selection-approval {display:flex;align-items:center;gap:.5rem;margin:1rem 0}
+.selection-tool-dialog header,.selection-tool-dialog footer {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.selection-tool-dialog h2 {margin:0;font-size:15px;line-height:1.4}
+.selection-tool-dialog > header > button {width:26px;height:26px;min-height:26px;padding:0;color:var(--awe-muted,#a6adc8);background:transparent;font-size:20px;line-height:1}
+.selection-tool-dialog > p {margin:4px 0;font-size:11px}
+.selection-tool-dialog > details {margin:6px 0}
+.selection-tool-dialog summary {cursor:pointer;font-size:11px}
+.selection-tool-dialog pre {max-height:120px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;padding:6px;font-size:11px}
+.selection-tool-dialog form {display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;margin-top:8px}
+.selection-tool-dialog label {min-width:0;margin:0;font-size:11px}
+.selection-tool-dialog form > label:not(.selection-approval) {grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:8px}
+.selection-tool-dialog input:not([type=checkbox]),.selection-tool-dialog select,.selection-tool-dialog textarea {width:100%;min-width:0;max-width:100%;padding:4px 7px;font-size:11px}
+.selection-tool-dialog input:not([type=checkbox]),.selection-tool-dialog select {height:28px;min-height:28px}
+.selection-tool-field-groups {--selection-field-columns:4;--selection-multiline-span:2;display:grid;gap:10px}
+.selection-tool-fields {display:grid;grid-template-columns:repeat(var(--selection-field-columns),minmax(0,1fr));align-items:stretch;gap:6px 8px;margin:0}
+.selection-tool-fields label {display:grid;grid-template-rows:1fr auto;gap:3px;min-width:0}
+.selection-tool-field-label {align-self:end;line-height:1.4;overflow-wrap:anywhere}
+.selection-tool-fields-multiline > label {grid-column:span var(--selection-multiline-span)}
+.selection-tool-fields textarea {height:64px;min-height:64px;max-height:180px;resize:vertical;line-height:1.4}
+.selection-tool-fields-checks > label {display:flex;align-items:flex-start;gap:6px;min-height:28px;padding-block:4px}
+.selection-tool-fields-checks .selection-tool-field-label {align-self:auto}
+.selection-tool-dialog input[type=checkbox] {width:13px;min-width:13px;height:13px;min-height:13px;flex:none;margin:0;padding:0}
+.selection-tool-dialog .selection-tool-fields-checks input[type=checkbox] {margin-top:1px}
+.selection-tool-dialog .tool-preflight {gap:4px;margin:0;padding:6px 8px;border-radius:5px;font-size:11px}
+.selection-tool-dialog .tool-preflight article {padding:4px 6px}
+.selection-tool-dialog .tool-preflight p {margin:2px 0;line-height:1.4}
+.selection-tool-dialog .tool-preflight button {min-height:24px;padding:3px 7px;font-size:11px}
+.selection-approval {display:flex;align-items:center;gap:6px;margin:0;min-height:24px}
+.selection-tool-dialog footer {justify-content:flex-end;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--awe-border,#344155)}
+.selection-tool-dialog footer button {min-height:28px;padding:4px 10px;font-size:11px}
+@container selection-dialog (max-width:720px) {
+  .selection-tool-field-groups {--selection-field-columns:3;--selection-multiline-span:3}
+}
+@container selection-dialog (max-width:520px) {
+  .selection-tool-field-groups {--selection-field-columns:2;--selection-multiline-span:2}
+}
+@container selection-dialog (max-width:320px) {
+  .selection-tool-field-groups {--selection-field-columns:1;--selection-multiline-span:1}
+}
 .site-tree-selection-row {display:flex;align-items:center;gap:.3rem;padding-left:.5rem}
 .site-tree-selection-row > input {width:auto;min-width:0;flex:none}
 .site-tree-selection-row > .site-tree-leaf {flex:1;min-width:0}

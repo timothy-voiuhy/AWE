@@ -149,7 +149,7 @@ export function DesktopBrowserPage() {
       <button type="button" className="desktop-browser-icon" aria-label="Close current tab" title="Close tab" disabled={!tab} onClick={() => void execute('close')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
       <BrowserExtensions projectId={projectId} tabId={tab?.id || ''} open={extensionsOpen} onClose={() => setExtensionsOpen(false)} />
       <OptionsMenu label="Browser options">
-        <button disabled={!endpointSelection(projectId, 'browser', tab?.url || '', active)} onClick={() => { const selected = endpointSelection(projectId, 'browser', tab?.url || '', active); if (selected) selectionActions.markServiceEntryPoint(selected) }}>Mark as service entry point…</button>
+        <button disabled={!endpointSelection(projectId, 'browser', tab?.url || '', active)} onClick={() => { const selected = endpointSelection(projectId, 'browser', tab?.url || '', active); if (selected) selectionActions.markServiceEntryPoint(selected) }}>Mark as service entry point…</button><button disabled={!endpointSelection(projectId, 'browser', tab?.url || '', active)} onClick={() => { const selected = endpointSelection(projectId, 'browser', tab?.url || '', active); if (selected) selectionActions.linkCollaboratorReference(selected) }}>Link Collaborator reference…</button>
         <Link to={`/projects/${projectId}/settings#browser-settings`}>Project browser preferences</Link>
         <Link to="/settings/browser">App browser preferences</Link>
         {tab && <div className="desktop-browser-current-session"><span>Current site session</span><strong>{currentContext}</strong></div>}

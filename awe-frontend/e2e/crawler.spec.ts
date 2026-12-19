@@ -1,7 +1,7 @@
 import { expect,test,type Page } from '@playwright/test'
 
 async function fixture(page:Page,status='paused'){
-  const options={mode:'hybrid',personas:[{name:'Anonymous'},{name:'Member'}],max_requests:5000,max_seconds:1800,seeds:['https://example.test']}
+  const options={mode:'hybrid',personas:[{name:'Anonymous'},{name:'Member',password:'original-password',headers:{Authorization:'Bearer original-token'}}],field_values:{password:'form-value'},max_requests:5000,max_seconds:1800,seeds:['https://example.test/?token=original%2fvalue']}
   let run={id:'a'.repeat(32),name:'Application fixture',status,message:'Crawl '+status,created_at:new Date().toISOString(),requests_sent:75,elapsed_seconds:12,states:48,responses:75,skipped:8,auth_recoveries:1,tasks:{queued:4,done:40,uncertain:1},options}
   let total=48
   let submitted:Record<string,unknown>|undefined,action=''
@@ -39,6 +39,20 @@ test('a completed background crawl displays its final saved records',async({page
   await expect(page.getByRole('status')).toContainText('Crawl complete')
   await expect(page.locator('.crawler-pagination')).toContainText('of 49')
   await expect(page.getByRole('button',{name:'Pause',exact:true})).toHaveCount(0)
+})
+
+test('saved settings expose original values and export bodies are included by default',async({page})=>{
+  await fixture(page)
+  await page.goto('/projects/crawl-project/crawler')
+  await page.getByLabel('Crawl options',{exact:true}).click()
+  await expect(page.getByLabel('Include bodies in exports',{exact:true})).toBeChecked()
+  await page.getByRole('button',{name:'Inspect saved settings',exact:true}).click()
+  const dialog=page.getByRole('dialog',{name:'Saved crawl settings'})
+  for(const value of ['original-password','Bearer original-token','form-value','token=original%2fvalue']){
+    await expect(dialog.locator('pre')).toContainText(value)
+  }
+  await dialog.getByRole('button',{name:'Close dialog'}).click()
+  await expect(dialog).not.toBeVisible()
 })
 
 test('crawl records paginate and transactions open in a dialog',async({page})=>{

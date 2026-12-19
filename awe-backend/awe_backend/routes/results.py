@@ -11,6 +11,8 @@ from fastapi import HTTPException
 from pymongo.errors import PyMongoError
 from .dependencies import get_project_store, get_repository_factory
 from fastapi import APIRouter
+from ..config import Settings, get_settings
+from ..result_scope import ResultScope
 
 router = APIRouter()
 
@@ -53,12 +55,14 @@ def list_project_results(
     limit: int = 5000,
     store: ProjectStore = Depends(get_project_store),
     repositories: LegacyRepositoryFactory = Depends(get_repository_factory),
+    settings: Settings = Depends(get_settings),
 ) -> list[StoredResult]:
     """Return de-duplicated results from every project session, including proxy traffic."""
     limit = max(1, min(limit, 10000))
     try:
         repository = repositories(store.project_dir(project_id))
-        return _merged_project_results(repository, category=category, limit=limit)
+        scope = ResultScope(store.get(project_id).target, store.get_scope(project_id), settings.legacy_src_dir)
+        return scope.annotate(_merged_project_results(repository, category=category, limit=limit))
     except ProjectNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Project not found") from exc
     except PyMongoError as exc:
@@ -77,6 +81,7 @@ def list_session_results(
     limit: int = 1000,
     store: ProjectStore = Depends(get_project_store),
     repositories: LegacyRepositoryFactory = Depends(get_repository_factory),
+    settings: Settings = Depends(get_settings),
 ) -> list[StoredResult]:
     limit = max(1, min(limit, 5000))
     try:
@@ -89,7 +94,8 @@ def list_session_results(
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
     if session is None:
         raise HTTPException(status_code=404, detail="Scan session not found")
-    return _results_with_review_state(repository, results)
+    scope = ResultScope(store.get(project_id).target, store.get_scope(project_id), settings.legacy_src_dir)
+    return scope.annotate(_results_with_review_state(repository, results))
 
 
 @router.put(

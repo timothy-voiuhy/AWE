@@ -43,13 +43,6 @@ def validate_settings(current: dict, patch: dict) -> dict:
     return result
 
 
-def _redact(message: str) -> str:
-    message = re.sub(r"(?i)((?:https?|wss?|mongodb(?:\+srv)?)://)[^\s/@]+(?::[^\s/@]*)?@", r"\1[redacted]@", message)
-    # Queries and fragments often contain session credentials. Diagnostics retain
-    # the origin/path only; exact messages remain in authenticated capture views.
-    return re.sub(r"((?:https?|wss?|mongodb(?:\+srv)?)://[^\s?#]+)[?#][^\s]*", r"\1?[redacted]", message, flags=re.IGNORECASE)
-
-
 class RuntimeLog(logging.Handler):
     def __init__(self, capacity: int = 2000):
         super().__init__()
@@ -66,7 +59,7 @@ class RuntimeLog(logging.Handler):
             with self._rows_lock:
                 self._counter += 1
                 self._rows.append({"id": self._counter, "timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
-                                   "level": record.levelname, "source": record.name, "message": _redact(message)[:8192]})
+                                   "level": record.levelname, "source": record.name, "message": message[:8192]})
         except Exception:
             self.handleError(record)
 

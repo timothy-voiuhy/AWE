@@ -59,5 +59,5 @@ export function serializeRepeaterRequest(request: RepeaterRequestMessage) {
  let url: URL; try { url = new URL(request.url) } catch { return '' }
  const fields = { ...request.headers }
  if (!Object.keys(fields).some(name => name.toLowerCase() === 'host')) fields.Host = url.host
- return [`${request.method} ${url.pathname}${url.search} HTTP/1.1`, ...Object.entries(fields).map(([key,value]) => `${key}: ${value}`), '', request.body].join('\n')
+ return [`${request.method} ${url.pathname}${url.search} HTTP/1.1`, ...Object.entries(fields).map(([key,value]) => `${key}: ${value}`), '', request.body].join('\r\n')
 }

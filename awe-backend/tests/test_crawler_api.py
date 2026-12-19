@@ -25,7 +25,7 @@ def application(service, authenticated=False):
     return app
 
 
-def test_api_project_isolation_private_data_pagination_and_redacted_exports(tmp_path):
+def test_api_project_isolation_pagination_and_complete_exports(tmp_path):
     settings=Settings(workspace_dir=tmp_path,secret_key='fixture-key')
     service=CrawlManager(settings)
     project=service.projects.create(ProjectCreate(name='Crawler',target='https://example.test'))
@@ -49,8 +49,18 @@ def test_api_project_isolation_private_data_pagination_and_redacted_exports(tmp_
         assert client.get('/api/v1/projects/0000000000000000/crawler/capabilities').status_code==404
         for format in ('json','jsonl','har','urls'):
             response=client.get(base+'/export',params={'format':format});assert response.status_code==200
-            assert not any(secret in response.text for secret in ('seed-secret','url-secret','private-cookie','private-token','private-body','private-password','X-AWE-Tool-Source'))
-        assert 'cHJpdmF0ZS1ib2R5' in client.get(base+'/export?include_bodies=true').text
+            assert 'url-secret' in response.text
+            assert '[redacted]' not in response.text
+            if format != 'urls':
+                assert all(value in response.text for value in ('private-cookie', 'private-token', 'private-body', 'X-AWE-Tool-Source'))
+            if format == 'json':
+                assert 'seed-secret' in response.text and 'private-password' in response.text
+        complete = client.get(base+'/export').json()
+        assert complete['requests'][0]['body'] == 'cHJpdmF0ZS1ib2R5'
+        assert complete['requests'][0]['request_body'] == 'private-body'
+        omitted = client.get(base+'/export?include_bodies=false').json()
+        assert omitted['requests'][0]['body'] == omitted['requests'][0]['request_body'] == ''
+        assert omitted['requests'][0]['body_omitted'] is True
         comparison=store.create(options,{'target':project.target,'scope':{'entries':[]}})['id']
         store.request(comparison,0,{'url':'https://example.test/api/24?token=url-secret','method':'GET','status':404,'body':'b2xk'})
         store.request(comparison,0,{'url':'https://example.test/api/24?token=url-secret','method':'GET','status':200,'body':'bmV3'})
@@ -78,6 +88,19 @@ def test_crawler_api_requires_session_and_csrf(tmp_path):
         assert client.post(base,json={'seeds':['https://example.test']}).status_code==403
         response=client.post(base,json={'seeds':['https://outside.test']},headers={'X-AWE-CSRF':session.csrf})
         assert response.status_code==422
+
+
+def test_settings_inspection_reports_a_missing_encryption_key(tmp_path):
+    service = CrawlManager(Settings(workspace_dir=tmp_path, secret_key='original-key'))
+    project = service.projects.create(ProjectCreate(name='Key fixture', target='https://example.test'))
+    run = service.store(project.id).create(CrawlOptions(seeds=['https://example.test']), {})['id']
+    service.settings.secret_key = 'different-key'
+    with TestClient(application(service)) as client:
+        base = f'/api/v1/projects/{project.id}/crawler/runs'
+        for path in (base, f'{base}/{run}', f'{base}/{run}/export'):
+            response = client.get(path)
+            assert response.status_code == 409
+            assert response.json()['detail'] == 'Private crawl data uses a different AWE secret key'
 
 
 @pytest_asyncio.fixture

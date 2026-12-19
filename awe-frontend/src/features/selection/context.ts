@@ -6,6 +6,7 @@ export interface SelectionActionsContext {
   reconcile: (projectId: string, surface: string, items: SelectionItem[]) => void
   dismiss: (projectId: string, surface: string) => void
   markServiceEntryPoint: (context: SelectionContext) => void
+  linkCollaboratorReference: (context: SelectionContext) => void
 }
 export const ActionsContext = createContext<SelectionActionsContext | null>(null)
 export function useSelectionActions() {

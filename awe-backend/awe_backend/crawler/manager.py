@@ -6,10 +6,8 @@ from contextlib import ExitStack
 from functools import lru_cache
 import json
 import hashlib
-import re
 from pathlib import Path
 import shutil
-from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 from egress import policy
 from ..config import Settings
@@ -21,22 +19,8 @@ from .models import CrawlOptions
 from .rules import CrawlScope
 from .store import ACTIVE, CrawlStore
 
-SENSITIVE = {'authorization','proxy-authorization','cookie','set-cookie','x-api-key','api-key','x-auth-token'}
-
-
-def redact_url(value):
-    try:
-        parsed = urlsplit(value)
-        query = [(key, '[redacted]' if any(word in key.lower() for word in ('token','secret','password','key','session','csrf','auth')) else item) for key,item in parse_qsl(parsed.query, keep_blank_values=True)]
-        return urlunsplit((parsed.scheme, parsed.netloc.rsplit('@', 1)[-1], parsed.path, urlencode(query), parsed.fragment))
-    except ValueError: return '[invalid URL]'
-
-
-def export_request(record, include_bodies=False, sensitive_headers=()):
+def export_request(record, include_bodies=True):
     value = dict(record)
-    value['url'] = redact_url(value['url'])
-    for key in ('headers','request_headers'):
-        value[key] = [[name, '[redacted]' if name.lower() in SENSITIVE or name.lower() in sensitive_headers or re.search('token|secret|csrf|session|api.?key',name,re.I) else redact_url(item) if name.lower() in {'location','referer','content-location'} else item] for name,item in value.get(key, []) if not name.lower().startswith('x-awe-')]
     if not include_bodies:
         value['body'], value['request_body'] = '', ''
         value['body_omitted'] = True
@@ -58,7 +42,7 @@ class CrawlManager:
             path = self.projects.project_dir(project.id) / '.awe-crawler' / 'crawls.sqlite3'
             if path.is_file():
                 store=await asyncio.to_thread(self.store,project.id)
-                runs=await asyncio.to_thread(store.list)
+                runs=await asyncio.to_thread(store.list, include_options=False)
                 for run in runs:
                     await asyncio.to_thread(stop_orphan,run.get('worker',{}),run['id'])
                 await asyncio.to_thread(store.recover_all)
@@ -224,15 +208,13 @@ class CrawlManager:
                 await asyncio.gather(waiter, return_exceptions=True)
         if not entry['task'].done(): entry['task'].cancel()
 
-    def export(self, project_id, identifier, format='json', include_bodies=False):
+    def export(self, project_id, identifier, format='json', include_bodies=True):
         store = self.store(project_id)
         metadata = store.get(identifier)
-        options,_=store.private(identifier)
-        private_headers={key.lower() for persona in options.personas for key in persona.headers}
         records = []
         for page in range(0, metadata['responses'], 500):
             for item in store.page(identifier, 'requests', page, 500)['items']:
-                records.append(export_request(store.request_detail(identifier, item['id'])['data'], include_bodies,private_headers))
+                records.append(export_request(store.request_detail(identifier, item['id'])['data'], include_bodies))
         if format == 'jsonl': return '\n'.join(json.dumps(item) for item in records), 'application/x-ndjson'
         if format == 'urls': return '\n'.join(sorted({item['url'] for item in records})), 'text/plain'
         if format == 'har':
@@ -245,7 +227,7 @@ class CrawlManager:
                                'postData':{'mimeType':dict(item.get('request_headers',[])).get('content-type',''), 'text':item.get('request_body','')}},
                     'response':{'status':item['status'],'statusText':'','httpVersion':item.get('http_version',''),
                                 'headers':[{'name':k,'value':v} for k,v in item.get('headers',[])], 'cookies':[], 'headersSize':-1, 'bodySize':-1,
-                                'redirectURL':redact_url(dict(item.get('headers',[])).get('location','')), 'content':{'size':size, 'mimeType':dict(item.get('headers',[])).get('content-type',''),
+                                'redirectURL':dict(item.get('headers',[])).get('location',''), 'content':{'size':size, 'mimeType':dict(item.get('headers',[])).get('content-type',''),
                                 'text':item.get('body',''),'encoding':'base64'}}, 'cache':{},'timings':{'send':0,'wait':item.get('elapsed_ms',0),'receive':0}})
             return json.dumps({'log':{'version':'1.2','creator':{'name':'AWE Crawler','version':'1.0'},'entries':entries}}), 'application/json'
         graph = {}
@@ -255,16 +237,7 @@ class CrawlManager:
             while True:
                 items = store.page(identifier, table, offset, 500)['items']
                 if not items: break
-                for item in items:
-                    for field in ('url', 'source', 'target'):
-                        if field in item: item[field] = redact_url(item[field])
-                    # Replay steps and form values can contain credentials.
-                    item.pop('data', None)
                 graph[table].extend(items); offset += 500
-        metadata = json.loads(json.dumps(metadata))
-        metadata['options']['seeds'] = [redact_url(url) for url in metadata['options']['seeds']]
-        for persona in metadata['options']['personas']:
-            persona['login_url']=redact_url(persona.get('login_url',''))
         return json.dumps({'crawl':metadata, 'requests':records, **graph}), 'application/json'
 
     def compare(self, project_id, left, right):
@@ -275,7 +248,7 @@ class CrawlManager:
             for offset in range(0, record['responses'], 500):
                 for row in store.page(identifier, 'requests', offset, 500)['items']:
                     detail=store.request_detail(identifier,row['id'])['data']
-                    result.setdefault((row['persona'], row['method'], redact_url(row['url'])),(row['status'],hashlib.sha256(detail.get('body','').encode()).hexdigest()))
+                    result.setdefault((row['persona'], row['method'], row['url']),(row['status'],hashlib.sha256(detail.get('body','').encode()).hexdigest()))
             return result
         a, b = values(left), values(right)
         entry = lambda key: {'persona':key[0], 'method':key[1], 'url':key[2], 'before_status':a[key][0] if key in a else None, 'after_status':b[key][0] if key in b else None,

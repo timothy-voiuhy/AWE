@@ -35,7 +35,7 @@ Current automatic sources:
 - Composite transform runs.
 - Docker tool runs that are ingested into the graph.
 
-Those records include parser counts, graph ingestion counts, tool keys, transform IDs, output directories, redacted parameters, and stage definitions for composite transforms.
+Those records include parser counts, graph ingestion counts, tool keys, transform IDs, output directories, original parameters, and stage definitions for composite transforms.
 
 ## HTTP Capture Evidence
 
