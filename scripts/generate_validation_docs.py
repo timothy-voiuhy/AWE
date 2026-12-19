@@ -21,7 +21,7 @@ for row in data['rows']:
     columns = [row['area'], row['family'], ', '.join(f'`{key}`' for key in row['tool_keys']) or 'No dedicated transform', labels[row['verification']], '; '.join(row['inputs']), row['limitations']]
     lines.append('| ' + ' | '.join(escape(value) for value in columns) + ' |')
 lines += ['', '## Verification sources', '',
-          '- `awe-backend/tests/test_forbidden_bypass.py`: 403 bypass families, false-positive controls, redaction, real Docker runner, and graph ingestion.',
+          '- `awe-backend/tests/test_forbidden_bypass.py`: 403 bypass families, false-positive controls, real Docker runner, and graph ingestion.',
           '- `awe-backend/tests/test_validation_suite.py`: every native profile has controlled vulnerable/protected cases, transport/evidence checks, and opt-in Docker execution.',
           '- `awe-frontend/e2e/validation-coverage.spec.ts`: catalog discovery, coverage filters, real tool execution, report artifacts, and evidence capture.',
           '- [OWASP WSTG v4.2](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/): testing-family reference, not a claim of WSTG conformance.',

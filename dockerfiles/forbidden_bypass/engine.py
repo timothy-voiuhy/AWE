@@ -10,7 +10,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 from .payloads import FAMILIES, generate
-from .transport import BudgetExhausted, ConfigError, Transport, context, origin, redact_url, validate_headers
+from .transport import BudgetExhausted, ConfigError, Transport, context, origin, validate_headers
 
 TOOL_ID = 'awe_403_bypass'
 LIMITATIONS = ('Candidates show repeatable response differences, not proven authorization impact. '
@@ -120,7 +120,7 @@ def save(report, directory):
 
 def empty_report(url=''):
     return {'schema_version': 1, 'tool': TOOL_ID, 'created_at': datetime.now(timezone.utc).isoformat(),
-            'target_url': redact_url(url) if url else '', 'outcome': 'inconclusive', 'complete': False,
+            'target_url': url, 'outcome': 'inconclusive', 'complete': False,
             'limitations': LIMITATIONS, 'findings': [], 'observations': [], 'errors': [], 'requests': [],
             'coverage': {'planned': 0, 'tested': 0, 'families': {}, 'stop_reason': ''}}
 

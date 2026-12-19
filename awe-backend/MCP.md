@@ -312,7 +312,7 @@ The next production milestones are explicit rather than implied capabilities:
 | --- | --- |
 | Federated authentication | OAuth 2.1 resource-server integration with an existing identity provider, audience checks, protected-resource discovery, and tested grant mapping; no homemade OAuth provider |
 | Multi-user policy | User/group project membership and module grants enforced in the underlying services as well as MCP; scoped approval records and retention controls |
-| Fleet operations | Shared stores, distributed quotas, revocation propagation, routed browser/channel ownership, metrics and redacted operational tracing |
+| Fleet operations | Shared stores, distributed quotas, revocation propagation, routed browser/channel ownership, metrics and operational tracing |
 | Distribution | Signed/reproducible skill bundles, release provenance, supported client matrix, upgrade/deprecation policy, and optional native client plugin packages |
 | Browser expansion | Provider conformance for frames, uploads/downloads, dialogs and context administration while preserving the same visible browser and project profiles |
 | Protocol evolution | Adopt additional MCP extensions only after SDK/client compatibility and restart/cancellation behavior are tested; continue advertising honest capabilities |

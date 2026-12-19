@@ -125,7 +125,7 @@ def config(server, mode='header', **kwargs):
     ('header', 'headers'), ('path', 'paths'), ('encoding', 'encodings'), ('rewrite', 'rewrite'),
     ('method', 'methods'), ('protocol', 'protocol'), ('query', 'query'), ('unauthorized', 'headers'),
 ])
-def test_each_family_confirms_private_content_and_retains_redacted_evidence(server, tmp_path, mode, family):
+def test_each_family_confirms_private_content_and_retains_evidence(server, tmp_path, mode, family):
     settings = config(server, mode, families=family, allow_state_change=mode == 'method')
     settings['request_context'] = json.dumps({'headers': {'Authorization': 'Bearer credential-value', 'Cookie': 'session=cookie-value'}})
     settings['url'] += '?token=query-secret' if mode != 'query' else ''

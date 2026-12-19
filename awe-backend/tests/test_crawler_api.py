@@ -50,7 +50,6 @@ def test_api_project_isolation_pagination_and_complete_exports(tmp_path):
         for format in ('json','jsonl','har','urls'):
             response=client.get(base+'/export',params={'format':format});assert response.status_code==200
             assert 'url-secret' in response.text
-            assert '[redacted]' not in response.text
             if format != 'urls':
                 assert all(value in response.text for value in ('private-cookie', 'private-token', 'private-body', 'X-AWE-Tool-Source'))
             if format == 'json':

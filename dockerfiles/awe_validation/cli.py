@@ -25,7 +25,7 @@ def main():
     print(f"{args.profile}: {data['outcome']}; {len(data['findings'])} finding(s); {len(data['requests'])} request(s).")
     for error in data.get('errors', []):
         print(f"{error['type']}: {error['message']}")
-    print('Redacted report: /output/validation-report.json')
+    print('Report: /output/validation-report.json')
     return 2 if data['outcome'] == 'inconclusive' else 0
 
 

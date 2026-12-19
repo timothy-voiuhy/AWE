@@ -131,9 +131,9 @@ a `raw_request` field containing a captured HTTP request. Example:
 The selected target URL always wins over a captured path, including when chaining
 the transform from another selected entity. Host, connection/framing headers, and
 Accept-Encoding are rebuilt by the transport. Captured absolute URLs must remain
-on the selected origin. Request and response bodies and credential header values
-are omitted from reports; query values are redacted. URL paths remain in evidence,
-so treat artifacts as private if the application puts secrets in its paths.
+on the selected origin. Request and response bodies are omitted from reports
+for size considerations. URL paths, query parameters, and header values remain in evidence,
+so treat artifacts as private if the application contains sensitive data.
 
 An optional **Private response marker** can establish that expected private content
 was returned. Use a distinctive 8–256 character string from the resource, not a
@@ -164,9 +164,9 @@ see its request line, ordered headers, timestamp, delivery state, and response
 timing. Batch reports retain target-specific request IDs; composite runs can
 contain multiple selectable reports. The report can also be downloaded.
 
-Traces preserve the escaped path and HTTP version. Query values, all supplied
-header values, and bodies are redacted; generated Host, Content-Length, and
-Connection values are shown. Body size and hash remain available. A send failure
+Traces preserve the escaped path and HTTP version. Query parameters, header values,
+and body information are shown. Generated Host, Content-Length, and
+Connection values are included. Body size and hash remain available. A send failure
 is marked as delivery uncertain because some bytes may already have reached the
 server. A completed send does not establish that the server processed it.
 

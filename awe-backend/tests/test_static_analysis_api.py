@@ -48,7 +48,6 @@ def test_api_filters_review_evidence_export_scope_and_project_isolation(tmp_path
         assert one.status_code == 201 and one.json()['id'] == two.json()['id']
         exported = client.get(base + '/export')
         assert secret in exported.text and 'private-query' in exported.text
-        assert '[redacted' not in exported.text
         credentials = client.get(base + '/findings?kind=credential').json()['items']
         assert credentials[0]['details']['value'] == secret
         stored = client.post(base + f'/findings/{credentials[0]["id"]}/evidence').json()

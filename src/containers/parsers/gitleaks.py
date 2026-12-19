@@ -29,7 +29,7 @@ def parse_gitleaks(output_dir: str) -> list[OSINTResult]:
                 "rule_id": rule,
                 "commit": finding.get("Commit", finding.get("commit", "")),
                 "author": finding.get("Author", finding.get("author", "")),
-                "redacted": False,
+
             },
         )
         record.add_source("gitleaks")

@@ -152,10 +152,9 @@ spacing. Budgets allow at most 32 requests, a 20-second socket timeout and 2 MiB
 response; the shared tool has a 180-second execution timeout. TLS verification is on
 unless **Allow untrusted TLS certificates in this test environment** is selected.
 
-Reports preserve methods, redacted URLs, header **names**, status codes, byte counts,
-hashes and proof references. They omit request/response bodies, cookie values, bearer
-tokens and raw response secrets. Response bodies exist only in process memory for
-the check. Query values are redacted in evidence. Use Tool Runs to review artifacts
+Reports preserve methods, full URLs with query parameters, header **names**, status codes, byte counts,
+hashes and proof references. They omit request/response bodies for size considerations. 
+Response bodies exist only in process memory for the check. Use Tool Runs to review artifacts
 and attach your interpretation as evidence.
 
 Report outcomes are `findings`, `observations`, `no_findings`, or `inconclusive`.

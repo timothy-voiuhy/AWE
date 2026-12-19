@@ -9,7 +9,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 
 class ConfigError(ValueError):
@@ -29,17 +29,6 @@ def origin(url):
         return parts.scheme, parts.hostname.encode('idna').decode('ascii'), port
     except (ValueError, TypeError, UnicodeError):
         raise ConfigError('Provide an HTTP(S) URL without credentials, whitespace, or control characters') from None
-
-
-def redact_url(url):
-    parts = urlsplit(url)
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode([(key, '[redacted]') for key, _ in parse_qsl(parts.query, keep_blank_values=True)]), ''))
-
-
-def redact_request_line(line):
-    method, target, version = line.split(' ', 2)
-    path, separator, _ = target.partition('?')
-    return f'{method} {path}{"?[redacted]" if separator else ""} {version}'
 
 
 def validate_headers(headers):
@@ -151,19 +140,19 @@ class Transport:
         if not strip_headers:
             header_names.add('Connection')
         record = {'id': f'request-{len(self.records) + 1}', 'probe_id': probe_id, 'purpose': purpose,
-                  'method': method, 'http_version': version, 'url': redact_url(self.base + target),
+                  'method': method, 'http_version': version, 'url': self.base + target,
                   'host_omitted': omit_host, 'request_header_names': sorted(header_names),
                   'request_body_sha256': hashlib.sha256(body).hexdigest()}
         # Keep an audit of headers accepted by http.client, including generated
-        # framing headers. Private context and probe header values stay secret.
-        trace = {'request_line': redact_request_line(f'{method} {target} HTTP/{version}'),
+        # framing headers.
+        trace = {'request_line': f'{method} {target} HTTP/{version}',
                  'headers': [], 'body_bytes': len(body), 'state': 'not_sent',
-                 'started_at': datetime.now(timezone.utc).isoformat(), 'redacted': True}
+                 'started_at': datetime.now(timezone.utc).isoformat(), 'redacted': False}
         record['request_trace'] = trace
 
         def putheader(name, value, *, public=False):
             connection.putheader(name, value)
-            trace['headers'].append([name, value if public else '[redacted]'])
+            trace['headers'].append([name, value])
 
         self.records.append(record)
         start = time.monotonic()
@@ -185,7 +174,7 @@ class Transport:
             connection.putrequest(method, target, skip_host=True, skip_accept_encoding=True)
             # Audit the line serialized by http.client, which can normalize the
             # supplied target. Leave the library's outgoing bytes unchanged.
-            trace['request_line'] = redact_request_line(connection._buffer[0].decode('ascii'))
+            trace['request_line'] = connection._buffer[0].decode('ascii')
             if not omit_host and not any(key.lower() == 'host' for key in selected):
                 putheader('Host', urlsplit(self.base).netloc, public=True)
             for key, value in selected.items():

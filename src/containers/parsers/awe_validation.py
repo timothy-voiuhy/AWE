@@ -1,4 +1,4 @@
-"""Keep detector verification and redacted evidence in structured findings."""
+"""Keep detector verification and evidence in structured findings."""
 import json
 from pathlib import Path
 from containers.results.models import VulnFinding

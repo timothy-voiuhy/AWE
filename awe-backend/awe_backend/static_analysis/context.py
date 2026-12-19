@@ -23,15 +23,7 @@ def identity_url(value: str) -> str:
     Retaining this format preserves reviews and deduplication when reprocessing
     observations created before original-value display was introduced.
     """
-    try:
-        parts = urlsplit(value)
-        hostname = parts.hostname or ''
-        if ':' in hostname:
-            hostname = f'[{hostname}]'
-        netloc = hostname + (f':{parts.port}' if parts.port else '')
-        return urlunsplit((parts.scheme, netloc, parts.path, urlencode([(k, '[redacted]') for k, _ in parse_qsl(parts.query, keep_blank_values=True, max_num_fields=300)]), ''))[:4096]
-    except (ValueError, TypeError):
-        return '[invalid URL]'
+    return value[:4096]
 
 
 def headers(message: dict) -> dict[str, str]:

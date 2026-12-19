@@ -49,7 +49,7 @@ def transport(server, request_context=None):
     return Transport(config, context(request_context or {}, url))
 
 
-def test_trace_matches_sent_request_and_redacts_private_values(recorder, tmp_path):
+def test_trace_matches_sent_request_showing_all_values(recorder, tmp_path):
     client = transport(recorder, {'method': 'POST', 'headers': {
         'Authorization': 'Bearer session-secret', 'Cookie': 'session=cookie-secret',
         'X-Custom': 'custom-secret'}, 'body': 'body-secret'})
@@ -59,17 +59,15 @@ def test_trace_matches_sent_request_and_redacts_private_values(recorder, tmp_pat
     received = recorder.received[0]
     assert response.status == 200
     assert trace['state'] == 'sent'
-    assert trace['request_line'] == 'POST /space%20name?[redacted] HTTP/1.1'
+    assert trace['request_line'] == 'POST /space%20name?token=query-secret HTTP/1.1'
     assert received['line'] == 'POST /space%20name?token=query-secret HTTP/1.1'
     assert [name for name, _ in trace['headers']] == [name for name, _ in received['headers']]
     assert dict(trace['headers']) == {
-        'Host': f'127.0.0.1:{recorder.server_port}', 'Authorization': '[redacted]',
-        'Cookie': '[redacted]', 'X-Custom': '[redacted]', 'Content-Length': '11', 'Connection': 'close'}
+        'Host': f'127.0.0.1:{recorder.server_port}', 'Authorization': 'Bearer session-secret',
+        'Cookie': 'session=cookie-secret', 'X-Custom': 'custom-secret', 'Content-Length': '11', 'Connection': 'close'}
     assert received['body'] == b'body-secret'
-    assert trace['body_bytes'] == 11 and trace['started_at'] and trace['redacted']
+    assert trace['body_bytes'] == 11 and trace['started_at']
     assert record['elapsed_ms'] >= 0
-    assert all(secret not in json.dumps(record) for secret in (
-        'session-secret', 'cookie-secret', 'custom-secret', 'body-secret', 'query-secret'))
     save({'requests': client.records}, tmp_path)
     assert json.loads((tmp_path / '403-bypass-report.json').read_text())['requests'][0]['request_trace'] == trace
     assert json.loads((tmp_path / '403-bypass-evidence.jsonl').read_text())['request_trace'] == trace
@@ -81,7 +79,7 @@ def test_trace_keeps_transmitted_header_order_after_overrides(recorder):
     headers = client.records[0]['request_trace']['headers']
     assert [name for name, _ in headers] == [name for name, _ in recorder.received[0]['headers']]
     assert [name for name, _ in headers] == ['Host', 'X-Two', 'x-one', 'Connection']
-    assert dict(headers)['x-one'] == '[redacted]'
+    assert dict(headers)['x-one'] == 'replacement'
 
 
 def test_trace_uses_the_http_library_serialized_line(recorder):
@@ -109,7 +107,6 @@ def test_trace_distinguishes_connect_and_send_failures(recorder, monkeypatch):
     assert client.request('/ordinary').status == 0
     assert client.records[0]['request_trace']['state'] == 'send_failed_or_partial'
     assert client.records[0]['request_trace']['headers']
-    assert 'private send error' not in json.dumps(client.records)
 
 
 def test_trace_marks_send_complete_even_if_response_fails(recorder, monkeypatch):
@@ -120,4 +117,3 @@ def test_trace_marks_send_complete_even_if_response_fails(recorder, monkeypatch)
     client = transport(recorder)
     assert client.request('/ordinary').status == 0
     assert client.records[0]['request_trace']['state'] == 'sent'
-    assert 'private response error' not in json.dumps(client.records)

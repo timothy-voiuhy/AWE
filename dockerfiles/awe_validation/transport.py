@@ -6,7 +6,7 @@ import ssl
 import time
 from dataclasses import dataclass
 from urllib.error import HTTPError
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 
 
@@ -21,11 +21,6 @@ def origin(url):
     if any(ord(char) < 32 for char in url):
         raise ValidationError("URLs cannot contain control characters")
     return parsed.scheme, parsed.hostname.lower(), parsed.port or (443 if parsed.scheme == "https" else 80)
-
-
-def safe_url(url):
-    parsed = urlsplit(url)
-    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode([(key, "[redacted]") for key, _ in parse_qsl(parsed.query, keep_blank_values=True)]), ""))
 
 
 def parse_context(value, base):
@@ -140,7 +135,7 @@ class Transport:
             raise ValidationError("Request body must be text/JSON at most 64 KiB")
         if self.records and self.delay:
             time.sleep(self.delay)
-        record = {"id": f"request-{len(self.records) + 1}", "method": method, "url": safe_url(url), "request_header_names": sorted(selected_headers), "request_body_sha256": hashlib.sha256(data or b"").hexdigest()}
+        record = {"id": f"request-{len(self.records) + 1}", "method": method, "url": url, "request_header_names": sorted(selected_headers), "request_body_sha256": hashlib.sha256(data or b"").hexdigest()}
         self.records.append(record)
         begin = time.monotonic()
         try:

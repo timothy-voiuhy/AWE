@@ -6,8 +6,8 @@ const record: RequestRecord = {
   method: 'POST', http_version: '1.1', url: 'https://lab.test/ordinary', status: 403,
   request_header_names: ['Host', 'X-Custom'], request_body_sha256: 'body-hash',
   request_trace: { request_line: 'POST /ordinary HTTP/1.1',
-    headers: [['Host', 'lab.test'], ['X-Custom', '[redacted]']], body_bytes: 11,
-    state: 'sent', started_at: '2026-12-19T10:00:00Z', redacted: true },
+    headers: [['Host', 'lab.test'], ['X-Custom', 'actual-value']], body_bytes: 11,
+    state: 'sent', started_at: '2026-12-19T10:00:00Z' },
 }
 
 describe('request trace presentation', () => {
@@ -21,7 +21,7 @@ describe('request trace presentation', () => {
   })
 
   it('renders the recorded request in order with explicit body omission', () => {
-    expect(requestText(record)).toBe('POST /ordinary HTTP/1.1\r\nHost: lab.test\r\nX-Custom: [redacted]\r\n\r\n[11 body bytes omitted]')
+    expect(requestText(record)).toBe('POST /ordinary HTTP/1.1\r\nHost: lab.test\r\nX-Custom: actual-value\r\n\r\n[11 body bytes omitted]')
     expect(requestText({ ...record, request_trace: undefined })).toContain('predates request tracing')
   })
 

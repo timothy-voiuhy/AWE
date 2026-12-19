@@ -20,7 +20,6 @@ export interface RequestRecord {
     body_bytes: number
     state: 'sent' | 'not_sent' | 'send_failed_or_partial'
     started_at: string
-    redacted: boolean
   }
 }
 

@@ -11,8 +11,8 @@ const records = Array.from({ length: 53 }, (_, index) => ({
   status: 403, elapsed_ms: index + 1, response_bytes: 10,
   request_header_names: ['Host', 'X-Custom'], request_body_sha256: 'hash',
   request_trace: { request_line: `GET /ordinary-${index + 1} HTTP/1.1`,
-    headers: [['Host', 'lab.test'], ['X-Custom', '[redacted]']],
-    body_bytes: 0, state: 'sent', started_at: now, redacted: true },
+    headers: [['Host', 'lab.test'], ['X-Custom', 'actual-value']],
+    body_bytes: 0, state: 'sent', started_at: now },
 }))
 const requests = [...records, {
   ...records[0], id: 'failed-connect', url: 'https://lab.test/connection-error', status: undefined,
@@ -53,7 +53,7 @@ test('requests display recorded details, failures, pagination, and legacy metada
   const first = trace.locator('.run-request').first()
   await expect(first).toContainText('Sent')
   await expect(first.locator('pre')).toContainText('GET /ordinary-1 HTTP/1.1')
-  await expect(first.locator('pre')).toContainText('X-Custom: [redacted]')
+  await expect(first.locator('pre')).toContainText('X-Custom: actual-value')
   await expect(trace.getByRole('link', { name: 'Download request report' })).toHaveAttribute('href', `/api/v1/projects/${projectId}/runs/${runId}/artifacts/report`)
   await trace.getByRole('button', { name: 'Next requests' }).click()
   await expect(trace.locator('.run-request')).toHaveCount(5)

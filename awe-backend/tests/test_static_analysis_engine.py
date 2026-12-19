@@ -100,7 +100,6 @@ def test_credentials_and_evidence_retain_original_values_even_if_rule_disabled()
                 continue
             start = evidence['snippet_start']
             assert evidence['snippet'] == body[start:start + len(evidence['snippet'])]
-    assert '[redacted' not in serialized
     other = analyze(c, AnalysisSettings(disabled_rules=['secrets']), 'key', lambda _: True)
     assert not kinds(other, 'credential') and secret in json.dumps(other)
 
@@ -175,7 +174,6 @@ def test_original_url_query_encoding_userinfo_and_fragment_are_retained():
     assert result['findings'] and all(item['url'] == url for item in result['findings'])
     result = run('fetch("/api?token=actual-token&filter=a%20b#state")', 'application/javascript')
     assert kinds(result, 'endpoint')[0]['details']['endpoint'] == 'https://example.test/api?token=actual-token&filter=a%20b#state'
-    assert '[redacted' not in json.dumps(result)
 
 
 def test_url_inputs_cookies_and_sensitive_reflections_show_captured_values():
@@ -191,12 +189,13 @@ def test_url_inputs_cookies_and_sensitive_reflections_show_captured_values():
     assert kinds(result, 'cookie-flags')[0]['evidence'][0]['snippet'] == 'Set-Cookie: ' + cookie
 
 
-def test_original_value_display_keeps_legacy_observation_ids():
+def test_observation_ids_use_full_urls():
     import hashlib
     import hmac
     result = run('fetch("/api?token=actual-token")', 'application/javascript')
-    source_identity = 'https://example.test/search?q=%5Bredacted%5D'
-    endpoint_identity = 'https://example.test/api?token=%5Bredacted%5D'
+    # Identity URLs now contain full query parameters (no redaction)
+    source_identity = 'https://example.test/search?q=actual-token'
+    endpoint_identity = 'https://example.test/api?token=actual-token'
     endpoint = kinds(result, 'endpoint')[0]
     legacy_key = '\n'.join(('javascript', 'endpoint', 'GET', source_identity, endpoint_identity + ':GET'))
     assert endpoint['id'] == hmac.new(b'test-key', legacy_key.encode(), hashlib.sha256).hexdigest()[:32]

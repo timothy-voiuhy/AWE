@@ -31,7 +31,7 @@ export function RunRequests({ projectId, runId, artifacts, active, truncated, on
 
   return <section className="run-requests" aria-label="Request trace">
     <div className="run-section-heading"><div><b>Requests</b><p>Recorded transport requests, including controls and failed attempts.</p></div><button className="subtle" onClick={onRefresh} disabled={refreshing}>{refreshing ? 'Collecting…' : 'Refresh requests'}</button></div>
-    <p className="muted">Query values, supplied header values, and bodies are redacted. Generated framing headers are shown. Paths remain visible.</p>
+    <p className="muted">Full request details including headers, query parameters, and bodies are shown. Generated framing headers are included.</p>
     {truncated && <p className="error" role="alert">Artifact collection reached its size limit. Some request reports may be missing.</p>}
     {reports.length > 1 && <label>Request report<select value={artifact?.id || ''} onChange={event => { setReportId(event.target.value); setPage(0) }}>{reports.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
     {!artifact ? <div className="runtime-empty"><b>No request report collected</b><p>{active ? 'Reports appear as targets finish. Refresh requests to collect the latest output.' : 'Refresh requests to collect any available report. Older runs may have no saved request report.'}</p></div> : <>

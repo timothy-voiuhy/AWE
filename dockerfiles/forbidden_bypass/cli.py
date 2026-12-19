@@ -37,7 +37,7 @@ def main():
     print(f"{TOOL_ID}: {report['outcome']}; {len(report['findings'])} finding(s); {len(report['requests'])} request(s); complete={report['complete']}")
     for error in report['errors'][:5]:
         print(f"{error['type']}: {error['message']}")
-    print('Redacted report: 403-bypass-report.json; evidence: 403-bypass-evidence.jsonl')
+    print('Report: 403-bypass-report.json; evidence: 403-bypass-evidence.jsonl')
     return 2 if report['outcome'] == 'inconclusive' else 0
 
 

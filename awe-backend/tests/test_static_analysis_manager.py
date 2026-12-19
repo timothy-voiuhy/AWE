@@ -151,10 +151,11 @@ def test_version_upgrade_reprocesses_masked_results_and_preserves_matching_revie
     capture = document(project.id, body='<p>hello-world</p>')
     original = analyze(capture, AnalysisSettings(), 'migration-key', lambda _: True)
     old = json.loads(json.dumps(original))
+    # Simulate old data format for migration testing
     for item in old['findings']:
-        item['url'] = 'https://example.test/?q=%5Bredacted%5D'
+        item['url'] = 'https://example.test/?q=placeholder'
         for evidence in item['evidence']:
-            evidence['snippet'] = '[redacted]'
+            evidence['snippet'] = 'placeholder'
     store.checkpoint(state['generation'], str(capture['_id']), old)
     identifier = next(item['id'] for item in original['findings'] if item['kind'] == 'reflection')
     store.review(identifier, Review(status='reviewed', notes='Keep my review'))
@@ -167,4 +168,3 @@ def test_version_upgrade_reprocesses_masked_results_and_preserves_matching_revie
     restored = current_store.get(identifier)
     assert restored['notes'] == 'Keep my review' and restored['status'] == 'reviewed'
     assert restored['url'] == capture['request']['url']
-    assert '[redacted' not in json.dumps(restored)
